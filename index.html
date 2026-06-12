@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gundam Arena</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- In-game HUD -->
+    <div id="hud" class="hidden">
+      <div id="hud-topleft">
+        <div class="bar-label">ARMOR</div>
+        <div class="bar"><div id="hp-fill" class="fill hp-green"></div></div>
+        <div class="bar-label">SHIELD</div>
+        <div class="bar small"><div id="shield-fill" class="fill shield"></div></div>
+      </div>
+      <div id="hud-topright">
+        <div class="bar-label right">HEAT</div>
+        <div class="bar"><div id="heat-fill" class="fill heat-blue"></div></div>
+        <div class="bar-label right">BOOST</div>
+        <div class="bar small"><div id="boost-fill" class="fill boost"></div></div>
+      </div>
+      <div id="hud-topcenter">
+        <div id="wave-text">WAVE 1/5</div>
+        <div id="enemy-text">ENEMIES: 0</div>
+      </div>
+      <div id="hud-bottom">
+        <span id="weapon-name">BEAM RIFLE</span>
+        <span id="weapon-info">HEAT +20</span>
+      </div>
+      <svg id="reticle" width="72" height="72" viewBox="0 0 72 72">
+        <circle cx="36" cy="36" r="26" fill="none" stroke="#44ff77" stroke-width="2" stroke-dasharray="12 6" />
+        <circle cx="36" cy="36" r="3" fill="#44ff77" />
+      </svg>
+      <div id="overheat-overlay" class="hidden">OVERHEAT</div>
+      <div id="warning-border" class="hidden"></div>
+      <div id="warning-text" class="hidden">WARNING: CHAR DETECTED</div>
+      <div id="damage-flash"></div>
+      <div id="banner" class="hidden"></div>
+      <div id="taunt" class="hidden"></div>
+      <div id="crosshair" style="display:none"></div>
+      <div id="aim-hint" style="display:none">CLICK SCREEN TO AIM &amp; SHOOT</div>
+    </div>
+
+    <!-- Screens -->
+    <div id="screen-title" class="screen">
+      <h1>GUNDAM ARENA</h1>
+      <p class="subtitle">FEDERATION vs. ZEON &mdash; ONE YEAR WAR</p>
+      <button id="btn-start" class="big-btn">SORTIE</button>
+      <div class="controls-grid">
+        <span class="ctrl-key">LEFT CLICK</span><span class="ctrl-fire">Beam Rifle (SHOOT)</span>
+        <span class="ctrl-key">RIGHT CLICK</span><span class="ctrl-desc">Beam Saber</span>
+        <span class="ctrl-key">W A S D</span><span class="ctrl-desc">Move</span>
+        <span class="ctrl-key">MOUSE</span><span class="ctrl-desc">Aim camera</span>
+        <span class="ctrl-key">SPACE</span><span class="ctrl-desc">Boost dash</span>
+        <span class="ctrl-key">SHIFT</span><span class="ctrl-desc">Run</span>
+        <span class="ctrl-key">E</span><span class="ctrl-desc">Lock-on</span>
+        <span class="ctrl-key">Q</span><span class="ctrl-desc">Swap weapon</span>
+        <span class="ctrl-key">R</span><span class="ctrl-desc">Vent heat</span>
+        <span class="ctrl-key">ESC</span><span class="ctrl-desc">Pause</span>
+      </div>
+    </div>
+
+    <div id="screen-arena" class="screen hidden">
+      <h2>SELECT COMBAT ZONE</h2>
+      <div class="arena-cards">
+        <button class="card arena-card" data-arena="colony">
+          <span class="card-title">SIDE 7</span>
+          <span class="card-desc">Colony interior. Columns and crates for cover.</span>
+        </button>
+        <button class="card arena-card" data-arena="space">
+          <span class="card-title">A BAOA QU</span>
+          <span class="card-desc">Space fortress. Floating debris, low gravity.</span>
+        </button>
+        <button class="card arena-card" data-arena="jaburo">
+          <span class="card-title">JABURO</span>
+          <span class="card-desc">Underground base. Low ceiling, ramps, puddles.</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="screen-upgrade" class="screen hidden">
+      <h2>FIELD UPGRADE</h2>
+      <p class="subtitle">Select one enhancement</p>
+      <div id="upgrade-cards" class="arena-cards"></div>
+    </div>
+
+    <div id="screen-pause" class="screen hidden">
+      <h2>PAUSED</h2>
+      <button id="btn-resume" class="big-btn">RESUME</button>
+      <button id="btn-quit" class="big-btn secondary">QUIT TO TITLE</button>
+      <div class="help" style="margin-top:8px">
+        LEFT CLICK shoot &nbsp;&middot;&nbsp; RIGHT CLICK saber &nbsp;&middot;&nbsp; SPACE boost &nbsp;&middot;&nbsp; E lock-on &nbsp;&middot;&nbsp; Q swap &nbsp;&middot;&nbsp; R vent
+      </div>
+    </div>
+
+    <div id="screen-gameover" class="screen hidden">
+      <h2 class="danger">UNIT DESTROYED</h2>
+      <p id="gameover-text" class="subtitle"></p>
+      <button id="btn-again-lose" class="big-btn">PLAY AGAIN</button>
+    </div>
+
+    <div id="screen-victory" class="screen hidden">
+      <h2 class="victory">MISSION COMPLETE</h2>
+      <p id="score-text" class="subtitle"></p>
+      <button id="btn-again-win" class="big-btn">PLAY AGAIN</button>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
