@@ -1,6 +1,6 @@
 // Mesh ↔ Transform sync plus all transient VFX (explosions, afterimages,
 // vent steam, hit sparks, saber arcs).
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { defineQuery, hasComponent } from 'bitecs';
 import { Projectile, Transform } from '../components';
 import { createExplosionMesh, createSaberArcMesh, makeGhost } from '../game/MeshFactory';
@@ -62,6 +62,8 @@ function setOpacity(obj: THREE.Object3D, opacity: number): void {
 export function spawnExplosion(g: Game, pos: THREE.Vector3, scale = 1): void {
   const mesh = createExplosionMesh();
   mesh.position.copy(pos);
+  g.arena?.blast(pos, scale);
+  g.scene.postfx.kick(scale * 0.7);
   g.vfx.add(mesh, 0.5, (obj, t) => {
     obj.scale.setScalar(0.4 + t * 4.2 * scale);
     setOpacity(obj, 0.95 * (1 - t));

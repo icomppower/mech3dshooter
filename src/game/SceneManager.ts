@@ -1,4 +1,6 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { PostFX } from '../render/PostFX';
+import type { Tier } from '../render/quality';
 
 const CAM_DIST = 9.5;
 const CAM_TARGET_HEIGHT = 2.4;
@@ -11,22 +13,45 @@ function lerpAngle(a: number, b: number, t: number): number {
 }
 
 export class SceneManager {
-  readonly renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGPURenderer;
   readonly camera: THREE.PerspectiveCamera;
+  readonly postfx: PostFX;
   scene: THREE.Scene;
   camYaw = 0;
   camPitch = 0.3;
+  /** Terrain height lookup so the chase camera never dips under a dune. */
+  groundHeight: ((x: number, z: number) => number) | null = null;
+  /** When set (debug / trailer use), the chase camera is not applied. */
+  freeCamera = false;
 
   private camPos = new THREE.Vector3(0, 6, CAM_DIST);
   private lookPoint = new THREE.Vector3();
 
-  constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+  /** WebGPURenderer needs an async init; it falls back to WebGL2 by itself. */
+  static async create(container: HTMLElement): Promise<SceneManager> {
+    const forceWebGL = new URLSearchParams(location.search).has('webgl');
+    const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL });
+    await renderer.init();
+    return new SceneManager(container, renderer);
+  }
+
+  /** True on the WebGPU backend, false on the WebGL2 fallback. */
+  get isWebGPU(): boolean {
+    return (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+  }
+
+  private constructor(container: HTMLElement, renderer: THREE.WebGPURenderer) {
+    this.renderer = renderer;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
-    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 600);
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 4000);
     this.scene = new THREE.Scene();
+    this.postfx = new PostFX(this.renderer, this.scene, this.camera);
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
@@ -34,12 +59,34 @@ export class SceneManager {
     });
   }
 
+  /** Apply a quality tier: resolution scale, shadows and the post chain. */
+  applyQuality(tier: Tier): void {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, tier.maxDpr) * tier.pixelScale);
+    this.renderer.shadowMap.enabled = tier.shadowMap > 0;
+    this.postfx.configure(tier);
+  }
+
+  get pixelRatio(): number {
+    return this.renderer.getPixelRatio();
+  }
+
   newScene(): THREE.Scene {
     this.scene = new THREE.Scene();
+    this.postfx.setScene(this.scene);
     this.camYaw = 0;
     this.camPitch = 0.3;
     this.camPos.set(0, 6, CAM_DIST);
     return this.scene;
+  }
+
+  /** Put the camera straight behind the player (start of a run). */
+  snapCamera(playerPos: THREE.Vector3): void {
+    const cp = Math.cos(this.camPitch);
+    this.camPos
+      .set(Math.sin(this.camYaw) * cp, Math.sin(this.camPitch), Math.cos(this.camYaw) * cp)
+      .multiplyScalar(CAM_DIST)
+      .add(playerPos);
+    this.camPos.y += CAM_TARGET_HEIGHT * 0.5;
   }
 
   /** Chase camera with lag; soft-lock framing keeps player and target in view. */
@@ -64,6 +111,10 @@ export class SceneManager {
     const desired = playerPos.clone().add(offset).add(new THREE.Vector3(0, CAM_TARGET_HEIGHT * 0.5, 0));
     // slight lag for weight feel
     this.camPos.lerp(desired, 1 - Math.exp(-9 * dt));
+    if (this.groundHeight) {
+      this.camPos.y = Math.max(this.camPos.y, this.groundHeight(this.camPos.x, this.camPos.z) + 1.2);
+    }
+    if (this.freeCamera) return;
     this.camera.position.copy(this.camPos);
 
     this.lookPoint.copy(playerPos).add(new THREE.Vector3(0, CAM_TARGET_HEIGHT, 0));
@@ -90,7 +141,8 @@ export class SceneManager {
     };
   }
 
-  render(): void {
-    this.renderer.render(this.scene, this.camera);
+  render(dt: number): void {
+    this.postfx.update(dt);
+    this.postfx.render();
   }
 }

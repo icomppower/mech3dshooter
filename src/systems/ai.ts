@@ -3,7 +3,7 @@
 //   Dom     patrol -> detect(35u) -> charge -> heat hawk on contact
 //   Gelgoog patrol -> detect(50u) -> strafe + fire every 2s -> retreat <10u
 //   Char    aggressive zaku: faster, strafes, fires every 1.2s
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { defineQuery } from 'bitecs';
 import { AIState, Enemy, EnemyKind, Transform, Velocity } from '../components';
 import { CONST, enemyStats } from '../game/constants';
@@ -46,7 +46,7 @@ export function aiSystem(g: Game, dt: number): void {
   const pe = g.player.eid;
   const px = Transform.x[pe];
   const pz = Transform.z[pe];
-  const roam = CONST.arena.size / 2 - 14;
+  const roam = g.arena?.roam ?? CONST.arena.size / 2 - 14;
 
   for (const eid of enemyQuery(g.world)) {
     const kind = Enemy.kind[eid];

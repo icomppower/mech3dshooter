@@ -21,9 +21,9 @@ export interface UpgradeCard {
   desc: string;
 }
 
-type ScreenName = 'title' | 'arena' | 'upgrade' | 'pause' | 'gameover' | 'victory';
+type ScreenName = 'title' | 'upgrade' | 'pause' | 'gameover' | 'victory';
 
-const SCREENS: ScreenName[] = ['title', 'arena', 'upgrade', 'pause', 'gameover', 'victory'];
+const SCREENS: ScreenName[] = ['title', 'upgrade', 'pause', 'gameover', 'victory'];
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -76,6 +76,15 @@ export class HUD {
     this.weaponName.textContent = d.weapon;
     this.weaponInfo.textContent = d.weaponInfo;
     this.overheatOverlay.classList.toggle('hidden', !d.overheat);
+  }
+
+  /** Quality line on the HUD, the Settings buttons, and the no-WebGPU note. */
+  setQuality(text: string, mode: string, webgpu: boolean): void {
+    el('quality-text').textContent = text;
+    el('webgpu-note').classList.toggle('hidden', webgpu);
+    document.querySelectorAll<HTMLButtonElement>('.quality-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quality === mode);
+    });
   }
 
   setAimState(locked: boolean, hasLock: boolean): void {

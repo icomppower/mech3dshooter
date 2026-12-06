@@ -13,11 +13,11 @@
     "@dimforge/rapier3d-compat": "^0.14.0",
     "bitecs": "^0.3.40",
     "howler": "^2.2.4",
-    "three": "0.168.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@types/howler": "^2.2.11",
-    "@types/three": "0.168.0",
+    "@types/three": "0.187.0",
     "typescript": "^5.5.4",
     "vite": "^5.4.8"
   },

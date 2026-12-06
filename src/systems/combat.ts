@@ -1,6 +1,6 @@
 // Player weapons (rifle / bazooka / saber), heat + vent + overheat, lock-on,
 // projectile simulation and damage resolution for both sides.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { addComponent, addEntity, defineQuery, removeEntity } from 'bitecs';
 import { Enemy, EnemyKind, Health, Projectile, Transform } from '../components';
 import { CONST, enemyStats } from '../game/constants';
@@ -316,9 +316,10 @@ export function combatSystem(g: Game, dt: number): void {
     }
 
     // ground impact for shells
-    if (!exploded && ny <= 0.1 && splash > 0) {
+    const groundY = g.arena ? g.arena.groundHeight(nx, nz) : 0;
+    if (!exploded && ny <= groundY + 0.1 && splash > 0) {
       exploded = true;
-      const impact = new THREE.Vector3(nx, 0.2, nz);
+      const impact = new THREE.Vector3(nx, groundY + 0.2, nz);
       spawnExplosion(g, impact, 1.2);
       g.sfx.play('explosion', 0.5);
       if (fromPlayer) {

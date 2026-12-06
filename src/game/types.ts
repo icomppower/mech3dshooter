@@ -1,16 +1,16 @@
 import type { IWorld } from 'bitecs';
 import type { World as PhysWorld, RigidBody } from '@dimforge/rapier3d-compat';
-import type * as THREE from 'three';
+import type * as THREE from 'three/webgpu';
 import type { SceneManager } from './SceneManager';
 import type { Input } from '../systems/input';
 import type { HUD } from '../ui/HUD';
 import type { SFX } from '../audio/sfx';
 import type { Vfx } from '../systems/render';
-import type { ArenaInfo } from './ArenaGenerator';
+import type { ArenaInfo } from '../arena/DesertArena';
+import type { Quality } from '../render/quality';
 
 export type GameState =
   | 'title'
-  | 'arena'
   | 'playing'
   | 'cleared'
   | 'upgrade'
@@ -72,4 +72,5 @@ export interface Game {
   elapsed: number;
   clearTimer: number;
   arena: ArenaInfo | null;
+  quality: Quality;
 }

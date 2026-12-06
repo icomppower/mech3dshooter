@@ -44,7 +44,7 @@ export interface GameConstants {
 }
 
 export const CONST: GameConstants = {
-  arena: { size: 120, wallHeight: 30 },
+  arena: { size: 400, wallHeight: 60 },
   player: {
     hp: 300,
     shield: 100,

@@ -1,6 +1,6 @@
 // Every mobile suit, projectile and effect mesh is assembled here from
 // Three.js primitives — no external model or texture files.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { EnemyKind, type EnemyKindId } from '../components';
 
 const matCache = new Map<number, THREE.MeshStandardMaterial>();
@@ -193,11 +193,15 @@ export function createEnemyMesh(kind: EnemyKindId): THREE.Group {
 
 // ---------- projectile / VFX meshes ----------
 
+const GLOW = 3.5;
+
 const beamGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.6, 6);
 beamGeo.rotateX(Math.PI / 2); // align along +Z so quaternion-from-direction works
 
 export function createBeamMesh(color = 0xffe34d): THREE.Mesh {
-  return new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color }));
+  const m = new THREE.MeshBasicMaterial({ color });
+  m.color.multiplyScalar(GLOW); // HDR so the bloom pass picks it up
+  return new THREE.Mesh(beamGeo, m);
 }
 
 export function createShellMesh(): THREE.Group {
@@ -205,7 +209,7 @@ export function createShellMesh(): THREE.Group {
   add(g, Sph(0.2, 8), 0x8a8a90);
   const flame = new THREE.Mesh(
     new THREE.SphereGeometry(0.14, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xff9a30 }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a30).multiplyScalar(GLOW) }),
   );
   flame.position.z = -0.3;
   g.add(flame);
@@ -215,7 +219,7 @@ export function createShellMesh(): THREE.Group {
 export function createSaberArcMesh(): THREE.Mesh {
   const geo = new THREE.TorusGeometry(2.4, 0.1, 6, 20, Math.PI * 0.85);
   const m = new THREE.MeshBasicMaterial({
-    color: 0x55ff88,
+    color: new THREE.Color(0x55ff88).multiplyScalar(GLOW),
     transparent: true,
     opacity: 0.9,
     side: THREE.DoubleSide,
@@ -226,7 +230,7 @@ export function createSaberArcMesh(): THREE.Mesh {
 
 export function createExplosionMesh(): THREE.Mesh {
   const m = new THREE.MeshBasicMaterial({
-    color: 0xff7a20,
+    color: new THREE.Color(0xff7a20).multiplyScalar(GLOW),
     transparent: true,
     opacity: 0.95,
     depthWrite: false,

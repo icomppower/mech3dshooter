@@ -1,7 +1,7 @@
 {
   "arena": {
-    "size": 120,
-    "wallHeight": 30
+    "size": 400,
+    "wallHeight": 60
   },
   "player": {
     "hp": 300,

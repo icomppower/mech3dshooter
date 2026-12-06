@@ -1,7 +1,7 @@
-// Orchestrates the whole run: game-state machine (title -> arena select ->
+// Orchestrates the whole run: game-state machine (title ->
 // waves -> upgrades -> victory/defeat), entity spawning, per-frame system
 // scheduling, camera, HUD.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { addComponent, addEntity, createWorld, defineQuery } from 'bitecs';
 import {
@@ -15,8 +15,9 @@ import {
   type EnemyKindId,
 } from '../components';
 import { CONST, enemyStats } from './constants';
-import { ARENA_GRAVITY, generateArena, type ArenaKind } from './ArenaGenerator';
-import { SceneManager } from './SceneManager';
+import { ARENA_GRAVITY, buildDesertArena } from '../arena/DesertArena';
+import { Quality, type QualityMode } from '../render/quality';
+import type { SceneManager } from './SceneManager';
 import { createEnemyMesh, createGundam } from './MeshFactory';
 import { rollUpgrades } from './upgrades';
 import { Input } from '../systems/input';
@@ -38,6 +39,13 @@ const WAVES: EnemyKindId[][] = [
 ];
 
 const enemyQuery = defineQuery([Enemy]);
+
+function castShadows(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
+}
 
 function freshPlayerState(): PlayerState {
   return {
@@ -75,11 +83,11 @@ export class GameLoop {
   private previewMesh: THREE.Group | null = null;
   private previewAngle = 0;
 
-  constructor(container: HTMLElement) {
-    const scene = new SceneManager(container);
+  constructor(scene: SceneManager) {
+    const quality = new Quality();
     this.g = {
       world: createWorld(),
-      phys: new RAPIER.World({ x: 0, y: -18, z: 0 }),
+      phys: new RAPIER.World({ x: 0, y: ARENA_GRAVITY, z: 0 }),
       scene,
       input: new Input(scene.renderer.domElement),
       hud: new HUD(),
@@ -97,9 +105,97 @@ export class GameLoop {
       elapsed: 0,
       clearTimer: 0,
       arena: null,
+      quality,
+    };
+    scene.applyQuality(quality.tier);
+    quality.onChange = (tier) => {
+      scene.applyQuality(tier);
+      this.g.arena?.applyQuality(tier);
+      this.refreshQualityUi();
     };
     this.wireUi();
     this.setupPreview();
+    this.refreshQualityUi();
+    if (location.hash.includes('debug')) this.installDebug();
+  }
+
+  private refreshQualityUi(): void {
+    const q = this.g.quality;
+    this.g.hud.setQuality(q.hudText(), q.mode, this.g.scene.isWebGPU);
+  }
+
+  /** `#debug`: numeric state for automated checks (window.__dbg). */
+  private installDebug(): void {
+    const g = this.g;
+    let fps = 0;
+    let frames = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      frames++;
+      if (now - last >= 1000) {
+        fps = (frames * 1000) / (now - last);
+        frames = 0;
+        last = now;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as Record<string, unknown>).__dbg = {
+      state: () => {
+        const info = g.scene.renderer.info;
+        const eid = g.player.eid;
+        return {
+          state: g.state,
+          backend: g.scene.isWebGPU ? 'webgpu' : 'webgl2',
+          tier: g.quality.tier.name,
+          mode: g.quality.mode,
+          settled: g.quality.settled,
+          sampledFps: g.quality.lastFps,
+          fps,
+          pixelRatio: g.scene.pixelRatio,
+          drawCalls: info.render.drawCalls,
+          triangles: info.render.triangles,
+          arena: g.arena ? g.arena.stats() : null,
+          player: eid >= 0 ? { x: Transform.x[eid], y: Transform.y[eid], z: Transform.z[eid] } : null,
+          groundAtPlayer: g.arena && eid >= 0 ? g.arena.groundHeight(Transform.x[eid], Transform.z[eid]) : null,
+          enemies: enemyQuery(g.world).length,
+        };
+      },
+      /** Ray-cast the physics heightfield and compare with the height function. */
+      groundError: (samples = 200) => {
+        if (!g.arena) return null;
+        let worst = 0;
+        for (let i = 0; i < samples; i++) {
+          const x = (Math.random() * 2 - 1) * 190;
+          const z = (Math.random() * 2 - 1) * 190;
+          const ray = new RAPIER.Ray({ x, y: 200, z }, { x: 0, y: -1, z: 0 });
+          const hit = g.phys.castRay(ray, 400, true);
+          if (!hit) return Infinity;
+          // ruins sit above the ground, so only count hits at or below it
+          const y = 200 - hit.timeOfImpact;
+          const err = g.arena.groundHeight(x, z) - y;
+          if (err > worst) worst = err;
+          if (y < g.arena.groundHeight(x, z) - 0.5) worst = Math.max(worst, 99);
+        }
+        return worst;
+      },
+      setQuality: (mode: QualityMode) => g.quality.setMode(mode),
+      blast: (x: number, z: number, strength = 1.5) => {
+        if (!g.arena) return;
+        spawnExplosion(g, new THREE.Vector3(x, g.arena.groundHeight(x, z) + 1, z), strength);
+      },
+      /** Park the camera for inspection; call with no arguments to release. */
+      cam: (px?: number, py?: number, pz?: number, tx = 0, ty = 0, tz = 0) => {
+        g.scene.freeCamera = px !== undefined;
+        if (px !== undefined) {
+          g.scene.camera.position.set(px, py ?? 10, pz ?? 0);
+          g.scene.camera.lookAt(tx, ty, tz);
+        }
+      },
+      killEnemies: () => {
+        for (const e of enemyQuery(g.world)) Health.hp[e] = 0;
+      },
+    };
   }
 
   private setupPreview(): void {
@@ -141,22 +237,18 @@ export class GameLoop {
     const byId = (id: string) => document.getElementById(id)!;
     byId('btn-start').addEventListener('click', () => {
       void g.sfx.init(); // first user gesture: safe to spin up audio
-      g.state = 'arena';
-      g.hud.showScreen('arena');
+      this.startGame();
     });
-    document.querySelectorAll<HTMLButtonElement>('.arena-card').forEach((btn) => {
-      btn.addEventListener('click', () => this.startGame(btn.dataset.arena as ArenaKind));
+    document.querySelectorAll<HTMLButtonElement>('.quality-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.quality.setMode(btn.dataset.quality as QualityMode);
+        this.refreshQualityUi();
+      });
     });
     byId('btn-resume').addEventListener('click', () => this.resume());
     byId('btn-quit').addEventListener('click', () => this.quitToTitle());
-    byId('btn-again-lose').addEventListener('click', () => {
-      g.state = 'arena';
-      g.hud.showScreen('arena');
-    });
-    byId('btn-again-win').addEventListener('click', () => {
-      g.state = 'arena';
-      g.hud.showScreen('arena');
-    });
+    byId('btn-again-lose').addEventListener('click', () => this.startGame());
+    byId('btn-again-win').addEventListener('click', () => this.startGame());
     g.input.onLockLost = () => {
       if (g.state === 'playing' || g.state === 'cleared') this.pause();
     };
@@ -165,16 +257,21 @@ export class GameLoop {
 
   // ---------- run setup ----------
 
-  private startGame(kind: ArenaKind): void {
+  private startGame(): void {
     const g = this.g;
     this.previewMesh = null; // mesh lived in old scene; newScene() below replaces it
+    g.arena?.dispose();
+    g.phys.free();
     g.world = createWorld();
-    g.phys = new RAPIER.World({ x: 0, y: ARENA_GRAVITY[kind], z: 0 });
+    g.phys = new RAPIER.World({ x: 0, y: ARENA_GRAVITY, z: 0 });
     g.meshes.clear();
     g.bodies.clear();
     const scene = g.scene.newScene();
     g.vfx.attach(scene);
-    g.arena = generateArena(kind, scene, g.phys);
+    g.arena = buildDesertArena(scene, g.phys);
+    g.arena.applyQuality(g.quality.tier);
+    g.scene.groundHeight = g.arena.groundHeight;
+    g.quality.beginFight();
     g.player = freshPlayerState();
     g.upgrades = freshUpgrades();
     g.taken.clear();
@@ -209,14 +306,16 @@ export class GameLoop {
     Transform.x[eid] = spawn.x;
     Transform.y[eid] = spawn.y;
     Transform.z[eid] = spawn.z;
-    Transform.rotY[eid] = 0;
+    Transform.rotY[eid] = Math.PI; // face the arena centre, away from the camera
     Health.hp[eid] = CONST.player.hp;
     Health.max[eid] = CONST.player.hp;
     const mesh = createGundam();
+    castShadows(mesh);
     g.scene.scene.add(mesh);
     g.meshes.set(eid, mesh);
     g.bodies.set(eid, this.makeBody(spawn.x, spawn.y, spawn.z, 1.0, 0.8));
     g.player.eid = eid;
+    g.scene.snapCamera(spawn);
   }
 
   private spawnEnemy(kind: EnemyKindId, pos: THREE.Vector3): void {
@@ -241,6 +340,7 @@ export class GameLoop {
     Enemy.targetZ[eid] = pos.z;
     Enemy.strafeDir[eid] = Math.random() < 0.5 ? -1 : 1;
     const mesh = createEnemyMesh(kind);
+    castShadows(mesh);
     g.scene.scene.add(mesh);
     g.meshes.set(eid, mesh);
     const big = kind === EnemyKind.Char;
@@ -254,7 +354,9 @@ export class GameLoop {
     const points = [...g.arena!.spawnPoints].sort(() => Math.random() - 0.5);
     comp.forEach((kind, i) => {
       const p = points[i % points.length];
-      this.spawnEnemy(kind, new THREE.Vector3(p.x + (Math.random() - 0.5) * 4, p.y, p.z + (Math.random() - 0.5) * 4));
+      const x = p.x + (Math.random() - 0.5) * 4;
+      const z = p.z + (Math.random() - 0.5) * 4;
+      this.spawnEnemy(kind, new THREE.Vector3(x, g.arena!.groundHeight(x, z) + 2.2, z));
     });
     if (g.wave === 5) {
       g.hud.showWarning();
@@ -334,15 +436,16 @@ export class GameLoop {
   start(): void {
     this.lastTime = performance.now();
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      const rawDt = (now - this.lastTime) / 1000;
+      const dt = Math.min(0.05, rawDt);
       this.lastTime = now;
-      this.update(dt);
+      this.update(dt, rawDt);
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
   }
 
-  private update(dt: number): void {
+  private update(dt: number, rawDt: number): void {
     const g = this.g;
     const inCombat = g.state === 'playing' || g.state === 'cleared';
 
@@ -389,8 +492,8 @@ export class GameLoop {
       }
     }
 
-    // preview camera orbits Gundam on title / arena select
-    if (g.state === 'title' || g.state === 'arena') this.updatePreview(dt);
+    // preview camera orbits the suit on the title screen
+    if (g.state === 'title') this.updatePreview(dt);
 
     // camera follows the player whenever a run exists
     if (g.arena && g.player.eid >= 0) {
@@ -403,11 +506,16 @@ export class GameLoop {
       const { dx, dy } = g.input.consumeMouseDelta();
       const useDelta = inCombat && g.input.locked;
       g.scene.updateCamera(playerPos, lockPos, useDelta ? dx : 0, useDelta ? dy : 0, dt);
+      g.arena.update(dt, g.scene.camera, playerPos);
       renderSystem(g, inCombat ? dt : 0);
       this.updateHud(lockPos);
+      if (inCombat && !g.quality.settled) {
+        g.quality.sample(rawDt);
+        if (g.quality.settled) this.refreshQualityUi();
+      }
     }
 
-    g.scene.render();
+    g.scene.render(dt);
     g.input.endFrame();
   }
 

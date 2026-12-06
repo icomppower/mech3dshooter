@@ -40,6 +40,10 @@
       <div id="damage-flash"></div>
       <div id="banner" class="hidden"></div>
       <div id="taunt" class="hidden"></div>
+      <div id="hud-bottomleft">
+        <div id="quality-text"></div>
+        <div id="webgpu-note" class="hidden">Destruction off: this browser has no WebGPU</div>
+      </div>
       <div id="crosshair" style="display:none"></div>
       <div id="aim-hint" style="display:none">CLICK SCREEN TO AIM &amp; SHOOT</div>
     </div>
@@ -63,24 +67,6 @@
       </div>
     </div>
 
-    <div id="screen-arena" class="screen hidden">
-      <h2>SELECT COMBAT ZONE</h2>
-      <div class="arena-cards">
-        <button class="card arena-card" data-arena="colony">
-          <span class="card-title">SIDE 7</span>
-          <span class="card-desc">Colony interior. Columns and crates for cover.</span>
-        </button>
-        <button class="card arena-card" data-arena="space">
-          <span class="card-title">A BAOA QU</span>
-          <span class="card-desc">Space fortress. Floating debris, low gravity.</span>
-        </button>
-        <button class="card arena-card" data-arena="jaburo">
-          <span class="card-title">JABURO</span>
-          <span class="card-desc">Underground base. Low ceiling, ramps, puddles.</span>
-        </button>
-      </div>
-    </div>
-
     <div id="screen-upgrade" class="screen hidden">
       <h2>FIELD UPGRADE</h2>
       <p class="subtitle">Select one enhancement</p>
@@ -91,6 +77,16 @@
       <h2>PAUSED</h2>
       <button id="btn-resume" class="big-btn">RESUME</button>
       <button id="btn-quit" class="big-btn secondary">QUIT TO TITLE</button>
+      <div id="settings">
+        <div class="settings-label">SETTINGS &middot; QUALITY</div>
+        <div class="quality-row">
+          <button class="quality-btn" data-quality="auto">AUTO</button>
+          <button class="quality-btn" data-quality="lowest">LOWEST</button>
+          <button class="quality-btn" data-quality="low">LOW</button>
+          <button class="quality-btn" data-quality="medium">MEDIUM</button>
+          <button class="quality-btn" data-quality="high">HIGH</button>
+        </div>
+      </div>
       <div class="help" style="margin-top:8px">
         LEFT CLICK shoot &nbsp;&middot;&nbsp; RIGHT CLICK saber &nbsp;&middot;&nbsp; SPACE boost &nbsp;&middot;&nbsp; E lock-on &nbsp;&middot;&nbsp; Q swap &nbsp;&middot;&nbsp; R vent
       </div>

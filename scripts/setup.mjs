@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const assetsDir = resolve(root, 'public/assets');
 
 const manifest = {
-  arena: { size: 120, wallHeight: 30 },
+  arena: { size: 400, wallHeight: 60 },
   player: {
     hp: 300,
     shield: 100,
