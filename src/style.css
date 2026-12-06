@@ -794,3 +794,39 @@ body.trailer #screen-flash {
 #damage-flash {
   background: radial-gradient(ellipse at center, rgba(255, 40, 20, 0) 45%, rgba(255, 40, 20, 0.5) 100%) !important;
 }
+
+/* ---------- title / hangar: menu on the left, the suit (or the battlefield) on the right ---------- */
+#screen-title,
+#screen-hangar {
+  align-items: flex-start;
+  padding-left: 7vw;
+  text-align: left;
+  background: linear-gradient(90deg, rgba(4, 6, 10, 0.94) 0%, rgba(4, 6, 10, 0.82) 38%, rgba(4, 6, 10, 0.18) 78%, rgba(4, 6, 10, 0) 100%);
+}
+
+#screen-hangar .arena-cards {
+  flex-wrap: wrap;
+  max-width: 58vw;
+  gap: 14px;
+}
+
+#screen-hangar .quality-row {
+  justify-content: flex-start;
+}
+
+#screen-title .controls-grid {
+  text-align: left;
+}
+
+.card.boss-card .card-title {
+  letter-spacing: 4px;
+}
+
+.card.boss-card.locked .card-title {
+  color: #7d8894;
+}
+
+.diff-btn small + small {
+  color: #ffd36a;
+  opacity: 1;
+}

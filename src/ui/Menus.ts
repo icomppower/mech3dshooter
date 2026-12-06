@@ -71,10 +71,11 @@ export function renderHangar(selected: string, difficulty: DifficultyId, onPick:
     const d = D[id];
     const pct = (v: number) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
     const note = id === 'hard' ? 'as designed' : `boss dmg ${pct(d.bossDamage)} · yours ${pct(d.playerDamage)}`;
-    btn.innerHTML = `${id.toUpperCase()}<small>${note}</small>`;
+    const t = bestTime(selected, id);
+    btn.innerHTML = `${id.toUpperCase()}<small>${note}</small><small>best ${t === null ? '—' : formatTime(t)}</small>`;
   });
   const best = bestTime(selected, difficulty);
-  el('best-time').textContent = best === null ? 'BEST TIME: —' : `BEST TIME: ${formatTime(best)}`;
+  el('best-time').textContent = best === null ? `BEST TIME (${difficulty.toUpperCase()}): —` : `BEST TIME (${difficulty.toUpperCase()}): ${formatTime(best)}`;
 }
 
 // ---------- loadout ----------

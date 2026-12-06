@@ -182,8 +182,9 @@ export class GameLoop {
       saber: -1, saberCombo: 0, charge: -1, shield: false, aiming: false,
     });
     const cam = this.g.scene.camera;
-    cam.position.set(Math.sin(0.5) * 6.6, 1.3, Math.cos(0.5) * 6.6);
-    cam.lookAt(0, 0.1, 0);
+    // look past the suit so it stands in the right third, clear of the menu
+    cam.position.set(Math.sin(0.5) * 7.4, 1.2, Math.cos(0.5) * 7.4);
+    cam.lookAt(-3.7, 0.1, 0.9);
   }
 
   private refreshQualityUi(): void {
