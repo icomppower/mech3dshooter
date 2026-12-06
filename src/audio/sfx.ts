@@ -29,6 +29,7 @@ const SAMPLE_RATE = 22050;
 export class SFX {
   private sounds = new Map<SfxName, Howl>();
   private ready = false;
+  private looping = new Set<SfxName>();
   private initializing = false;
 
   async init(): Promise<void> {
@@ -78,6 +79,22 @@ export class SFX {
 
   stop(name: SfxName): void {
     this.sounds.get(name)?.stop();
+    this.looping.delete(name);
+  }
+
+  /** Start or stop a looping sound (barrier hum). */
+  loop(name: SfxName, on: boolean, volume = 0.5): void {
+    const s = this.sounds.get(name);
+    if (!s) return;
+    if (on && !this.looping.has(name)) {
+      const id = s.play();
+      s.loop(true, id);
+      s.volume(volume, id);
+      this.looping.add(name);
+    } else if (!on && this.looping.has(name)) {
+      s.stop();
+      this.looping.delete(name);
+    }
   }
 }
 

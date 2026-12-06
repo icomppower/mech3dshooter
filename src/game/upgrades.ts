@@ -29,8 +29,8 @@ export const UPGRADE_POOL: UpgradeDef[] = [
     },
   },
   {
-    id: 'luna-titanium',
-    name: 'Luna Titanium Armor',
+    id: 'composite-armor',
+    name: 'Composite Armor',
     desc: '+40% max HP, fully restored',
     stackable: true,
     apply: (g) => {
@@ -40,8 +40,8 @@ export const UPGRADE_POOL: UpgradeDef[] = [
     },
   },
   {
-    id: 'minovsky-booster',
-    name: 'Minovsky Booster',
+    id: 'reactor-booster',
+    name: 'Reactor Booster',
     desc: '+40% boost gauge',
     stackable: true,
     apply: (g) => {
@@ -58,8 +58,8 @@ export const UPGRADE_POOL: UpgradeDef[] = [
     },
   },
   {
-    id: 'newtype-sensing',
-    name: 'Newtype Sensing',
+    id: 'deep-sensing',
+    name: 'Deep Sensor Suite',
     desc: '+50% lock-on range, improved tracking',
     stackable: false,
     apply: (g) => {

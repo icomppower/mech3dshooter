@@ -406,6 +406,7 @@ export class Typhon implements BossLike {
     if (n === 2) {
       this.barrierUp = this.gensAlive > 0;
       this.barrier.visible = this.barrierUp;
+      g.sfx.loop('barrier', this.barrierUp, 0.45);
       this.stompTimer = 5;
       g.hud.showWarning('BARRIER DETECTED', 3000);
       g.hud.showTaunt('Barrier detected, beam weapons ineffective!', 4000);

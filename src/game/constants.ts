@@ -129,7 +129,7 @@ export const CONST: GameConstants = {
     saber: { damage: 90, range: 7, arcDeg: 120, swing: 0.36, comboWindow: 0.6, combo: [1, 1.15, 1.7] },
   },
   specials: {
-    missiles: { count: 8, damage: 45, speed: 60, turn: 3.6, splash: 3, cooldown: 10 },
+    missiles: { count: 8, damage: 45, speed: 60, turn: 4.8, splash: 3, cooldown: 10 },
     drones: { count: 4, duration: 8, cooldown: 25, damage: 14, fireInterval: 0.4, range: 150 },
     megabeam: { charge: 1.5, damage: 620, heat: 70, width: 2.6, range: 320, cooldown: 4 },
     shield: { hold: 0.7, perfect: 0.25, block: 0.7, reflectMult: 3, cooldown: 2 },

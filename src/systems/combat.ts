@@ -445,7 +445,8 @@ export function combatSystem(g: Game, dt: number): void {
 
     if (fromPlayer) {
       for (const target of hittables(g)) {
-        const radius = Hittable.radius[target];
+        // homing rounds have a proximity fuse
+        const radius = Hittable.radius[target] + (Projectile.turn[eid] > 0 ? 1.4 : 0);
         const tx = Transform.x[target];
         const ty = Transform.y[target] + Hittable.yOff[target];
         const tz = Transform.z[target];

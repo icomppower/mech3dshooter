@@ -19,6 +19,7 @@ import { Bindings, SPECIALS, keyLabel } from '../systems/bindings';
 import { HUD } from '../ui/HUD';
 import { renderHangar, renderLoadout, showResult } from '../ui/Menus';
 import { SFX } from '../audio/sfx';
+import { Music } from '../audio/music';
 import { Vfx, renderSystem, spawnExplosion } from '../systems/render';
 import { movementSystem } from '../systems/movement';
 import { aimPoint, combatSystem, dealDamage } from '../systems/combat';
@@ -95,6 +96,7 @@ export class GameLoop {
   /** Where the loadout / pause screens return to. */
   private returnState: GameState = 'title';
   private endTimer = 0;
+  private musicPhase = 0;
   // trailer mode (F9 free camera + no HUD, F10 slow motion)
   private trailer = false;
   private slowMo = false;
@@ -115,6 +117,7 @@ export class GameLoop {
       bindings,
       hud: new HUD(),
       sfx: new SFX(),
+      music: new Music(),
       vfx: new Vfx(),
       fx: new Fx(),
       meshes: new Map(),
@@ -203,6 +206,8 @@ export class GameLoop {
   private showHangar(): void {
     const g = this.g;
     g.state = 'hangar';
+    g.music.stop(0.8);
+    g.sfx.stop('barrier');
     g.hud.setHudVisible(false);
     g.hud.clearTransient();
     g.input.releaseLock();
@@ -217,6 +222,7 @@ export class GameLoop {
     const g = this.g;
     this.returnState = g.state === 'playing' || g.state === 'cleared' ? 'paused' : g.state;
     g.state = 'loadout';
+    g.music.setPaused(true);
     g.input.releaseLock();
     g.input.clear();
     renderLoadout(g.bindings, g.input, () => this.refreshSlots());
@@ -326,6 +332,8 @@ export class GameLoop {
     g.state = 'playing';
     g.input.clear();
     g.input.requestLock();
+    this.musicPhase = 1;
+    g.music.start(1);
     if (mode === 'boss') {
       g.boss = card!.create!(g);
       g.hud.showWarning(`WARNING: ${g.boss.name} APPROACHING`, 3200);
@@ -380,6 +388,7 @@ export class GameLoop {
 
   private pause(): void {
     this.g.state = 'paused';
+    this.g.music.setPaused(true);
     this.g.input.releaseLock();
     this.g.input.clear();
     this.g.hud.showScreen('pause');
@@ -387,6 +396,7 @@ export class GameLoop {
 
   private resume(): void {
     this.g.state = 'playing';
+    this.g.music.setPaused(false);
     this.g.hud.showScreen(null);
     this.g.input.requestLock();
   }
@@ -416,6 +426,7 @@ export class GameLoop {
 
   private trainingVictory(): void {
     const g = this.g;
+    g.music.stop(2);
     g.state = 'victory';
     g.input.releaseLock();
     g.hud.setHudVisible(false);
@@ -443,6 +454,8 @@ export class GameLoop {
 
   private gameOver(): void {
     const g = this.g;
+    g.music.stop(2.5);
+    g.sfx.stop('barrier');
     g.state = 'gameover';
     g.input.releaseLock();
     g.hud.setHudVisible(false);
@@ -486,6 +499,12 @@ export class GameLoop {
     }
 
     if (g.mode === 'boss') {
+      // the theme follows the phase, and dies with the boss
+      if (g.boss && !g.boss.dead && g.boss.phase !== this.musicPhase) {
+        this.musicPhase = g.boss.phase;
+        g.music.setPhase(g.boss.phase);
+      }
+      if (g.boss?.dead && g.music.active) g.music.stop(3);
       // boss down: let the wreck burn for a moment, then the result screen
       if (g.boss?.dead) {
         this.endTimer += dt;
@@ -674,6 +693,7 @@ export class GameLoop {
         return {
           state: g.state,
           mode: g.mode,
+          music: g.music.debug(),
           difficulty: g.difficulty,
           elapsed: g.elapsed,
           backend: g.scene.isWebGPU ? 'webgpu' : 'webgl2',

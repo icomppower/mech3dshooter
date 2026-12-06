@@ -830,3 +830,15 @@ body.trailer #screen-flash {
   color: #ffd36a;
   opacity: 1;
 }
+
+/* shown only on touch-first devices */
+#touch-note {
+  display: none;
+  color: #ffc9a8;
+}
+
+@media (pointer: coarse) {
+  #touch-note {
+    display: block;
+  }
+}

@@ -1,0 +1,16 @@
+import { open } from './lib.mjs';
+const { page, check, st, done, wait } = await open('?q=low');
+await page.click('#btn-start'); await page.click('#btn-launch'); await wait(2500);
+let s = await st();
+check('theme plays in phase 1', s.music.playing && s.music.context === 'running' && s.music.bpm === 96 && s.music.step > 8, JSON.stringify(s.music));
+await page.evaluate(() => { window.__dbg.setHp(99999); window.__dbg.bossHp(0.6); }); await wait(4000); s = await st();
+check('phase 2 changes the theme', s.boss.phase === 2 && s.music.bpm === 116, JSON.stringify(s.music));
+await page.evaluate(() => window.__dbg.bossHp(0.25)); await wait(4000); s = await st();
+check('phase 3 changes the theme', s.boss.phase === 3 && s.music.bpm === 138, JSON.stringify(s.music));
+await page.evaluate(() => document.exitPointerLock()); await wait(400); s = await st();
+check('pause suspends the music', s.state === 'paused' && s.music.context === 'suspended', s.music.context);
+await page.click('#btn-resume'); await wait(400); s = await st();
+check('resume continues it', s.music.context === 'running');
+await page.evaluate(() => { window.__dbg.bossHp(0.0005); window.__dbg.hitPart('core', 0, 500, 0); }); await wait(1000); s = await st();
+check('music stops when the boss dies', !s.music.playing);
+await done();

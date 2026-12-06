@@ -6,6 +6,7 @@ import type { Input } from '../systems/input';
 import type { Bindings, SpecialId } from '../systems/bindings';
 import type { HUD } from '../ui/HUD';
 import type { SFX } from '../audio/sfx';
+import type { Music } from '../audio/music';
 import type { Vfx } from '../systems/render';
 import type { ArenaInfo } from '../arena/DesertArena';
 import type { Quality } from '../render/quality';
@@ -115,6 +116,7 @@ export interface Game {
   bindings: Bindings;
   hud: HUD;
   sfx: SFX;
+  music: Music;
   vfx: Vfx;
   fx: Fx;
   meshes: Map<number, THREE.Object3D>;
