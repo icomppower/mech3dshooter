@@ -110,6 +110,7 @@ export class Typhon implements BossLike {
   private gensAlive = 2;
   private kneesBroken = 0;
   private volleyTimer = 4;
+  private volleyHalf = 0;
   private sweepTimer = 9;
   private stompTimer = 6;
   private chargedTimer = 14;
@@ -648,11 +649,14 @@ export class Typhon implements BossLike {
       const interval = S.turret.interval - (S.turret.interval - S.turret.intervalMin) * rage + (this.phase === 2 ? 1 : 0);
       if (this.volleyTimer <= 0 && this.action !== 'chargeWarn') {
         this.volleyTimer = interval;
-        for (const t of this.turrets) {
-          if (!t.alive) continue;
+        // alternate halves of the rim, so a volley is a stream to move through
+        // rather than one wall of bolts
+        this.volleyHalf = 1 - this.volleyHalf;
+        this.turrets.forEach((t, i) => {
+          if (!t.alive || i % 2 !== this.volleyHalf) return;
           t.burst = S.turret.burst;
           t.timer = Math.random() * 0.5;
-        }
+        });
       }
       for (const t of this.turrets) {
         if (!t.alive) continue;
@@ -843,6 +847,17 @@ export class Typhon implements BossLike {
     g.fx.shake(Math.min(0.35, 14 / Math.max(14, d)));
     g.arena?.blast(leg.planted, 1.6);
     g.fx.impact(leg.planted, 'stomp', 1.5);
+    // stepped on: hurts, and the suit is thrown clear instead of squashed into the ground
+    if (d < 6.5 && clearance(g) < 6 && !this.dead) {
+      damagePlayer(g, this.S.stomp.damage * 0.7, true, true);
+      const body = g.bodies.get(p);
+      const ox = d > 0.1 ? (Transform.x[p] - leg.planted.x) / d : 1;
+      const oz = d > 0.1 ? (Transform.z[p] - leg.planted.z) / d : 0;
+      const x = leg.planted.x + ox * 8;
+      const z = leg.planted.z + oz * 8;
+      body?.setTranslation({ x, y: g.arena!.groundHeight(x, z) + 2.2, z }, true);
+      body?.setLinvel({ x: ox * 14, y: 9, z: oz * 14 }, true);
+    }
   }
 
   private pose(dt: number): void {

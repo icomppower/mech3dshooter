@@ -154,7 +154,7 @@ export const CONST: GameConstants = {
       barrierTurnMult: 0.3,
       preferDist: 62,
       mult: { hull: 0.6, coreExposed: 2, coreShelled: 0.35, partToBoss: 0.5, explosiveVsPlate: 2 },
-      turret: { hp: 300, interval: 3.2, intervalMin: 1.7, burst: 3, damage: 26, speed: 80, breakDamage: 250 },
+      turret: { hp: 300, interval: 2.3, intervalMin: 1.3, burst: 3, damage: 26, speed: 80, breakDamage: 250 },
       knee: { hp: 420, toKnockdown: 2, knockdownTime: 5 },
       generator: { hp: 520, staggerTime: 3 },
       sweep: { interval: 20, telegraph: 2, duration: 2.6, arcDeg: 100, damage: 130, width: 7, length: 250, exposeTime: 4, jumpHeight: 7 },

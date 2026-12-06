@@ -24,6 +24,16 @@ export function physicsSystem(g: Game, dt: number): void {
     const body = g.bodies.get(eid);
     if (!body) continue;
     const t = body.translation();
+    // safety net: nothing is allowed to end up under the terrain (a boss foot
+    // or a pile of debris can squeeze a capsule through the heightfield)
+    if (g.arena) {
+      const ground = g.arena.groundHeight(t.x, t.z);
+      if (t.y < ground - 1.5) {
+        t.y = ground + 2;
+        body.setTranslation(t, true);
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      }
+    }
     Transform.x[eid] = t.x;
     Transform.y[eid] = t.y;
     Transform.z[eid] = t.z;
