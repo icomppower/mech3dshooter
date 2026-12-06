@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { applyManifest } from './game/constants';
 import { GameLoop } from './game/GameLoop';
 import { SceneManager } from './game/SceneManager';
+import { loadSuit } from './player/SuitRig';
 
 async function bootstrap(): Promise<void> {
   // Rapier's WASM must be initialized before any physics world is created,
@@ -16,7 +17,7 @@ async function bootstrap(): Promise<void> {
     // manifest is optional — compiled-in defaults apply
   }
 
-  const scene = await SceneManager.create(document.getElementById('app')!);
+  const [scene] = await Promise.all([SceneManager.create(document.getElementById('app')!), loadSuit()]);
   const game = new GameLoop(scene);
   game.start();
 }

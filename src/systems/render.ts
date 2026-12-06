@@ -131,15 +131,72 @@ export function spawnAfterimage(g: Game): void {
   g.vfx.add(ghost, 0.3, (obj, t) => setOpacity(obj, 0.35 * (1 - t)));
 }
 
-export function spawnSaberArc(g: Game): void {
+export function spawnSaberArc(g: Game, combo = 0): void {
   const arc = createSaberArcMesh();
-  g.vfx.add(arc, 0.3, (obj, t) => {
+  g.vfx.add(arc, 0.28, (obj, t) => {
     const src = g.meshes.get(g.player.eid);
     if (!src) return;
-    obj.position.copy(src.position).add(new THREE.Vector3(0, 0.4, 0));
-    obj.rotation.set(-Math.PI / 2 + 0.35, 0, 0);
-    obj.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), src.rotation.y + Math.PI * (0.7 - t * 1.1));
+    obj.position.copy(src.position).add(new THREE.Vector3(0, 0.5, 0));
+    if (combo === 2) {
+      // overhead finisher: a vertical arc in front of the suit
+      obj.rotation.set(0, src.rotation.y + Math.PI / 2, Math.PI * (0.75 - t * 1.0));
+      obj.scale.setScalar(1.25);
+    } else {
+      const d = combo === 0 ? 1 : -1;
+      obj.rotation.set(-Math.PI / 2 + 0.3 * d, 0, 0);
+      obj.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), src.rotation.y + Math.PI * (0.5 - 0.42 + d * (0.25 - t * 0.9)));
+    }
     ((obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t * 0.7);
+  });
+}
+
+const beamAxis = new THREE.Vector3(0, 1, 0);
+
+/** Thick beam between two points that flares and thins out (mega-beams). */
+export function spawnBeamFlash(g: Game, from: THREE.Vector3, to: THREE.Vector3, radius: number, color = 0x66ffd0, dur = 0.5): void {
+  const len = from.distanceTo(to);
+  const group = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(5), transparent: true, depthWrite: false }),
+  );
+  const glow = new THREE.Mesh(
+    new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color).multiplyScalar(3), transparent: true, opacity: 0.55, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    }),
+  );
+  group.add(core, glow);
+  group.position.copy(from).lerp(to, 0.5);
+  group.quaternion.setFromUnitVectors(beamAxis, to.clone().sub(from).normalize());
+  g.vfx.add(group, dur, (_obj, t) => {
+    const k = (1 - t) * (1 - t);
+    core.scale.set(radius * 0.45 * k + 0.01, len, radius * 0.45 * k + 0.01);
+    glow.scale.set(radius * (0.6 + 0.6 * k), len, radius * (0.6 + 0.6 * k));
+    (core.material as THREE.MeshBasicMaterial).opacity = k;
+    (glow.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - t);
+  });
+}
+
+/** Hex-ish flash in front of the suit when the shield comes up. */
+export function spawnShieldFlash(g: Game): void {
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.9, 6),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0x7fd8ff).multiplyScalar(2.2), transparent: true, opacity: 0.6, depthWrite: false,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }),
+  );
+  g.vfx.add(disc, 0.7, (obj, t) => {
+    const src = g.meshes.get(g.player.eid);
+    if (!src) return;
+    const rot = src.rotation.y;
+    obj.position.set(src.position.x + Math.sin(rot) * 1.5, src.position.y + 0.5, src.position.z + Math.cos(rot) * 1.5);
+    obj.rotation.set(0, rot, t * 0.6);
+    const perfect = t < 0.36;
+    obj.scale.setScalar(perfect ? 1.15 : 1);
+    ((obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (perfect ? 0.75 : 0.35) * (1 - t * 0.6);
   });
 }
 

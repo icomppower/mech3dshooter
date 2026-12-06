@@ -1,34 +1,31 @@
-// Orchestrates the whole run: game-state machine (title ->
-// waves -> upgrades -> victory/defeat), entity spawning, per-frame system
-// scheduling, camera, HUD.
+// Orchestrates the whole game: state machine (title -> hangar -> fight ->
+// result), entity spawning, per-frame system scheduling, camera, HUD.
+// Two modes share the arena: the boss fight, and Training (v1's five waves).
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { addComponent, addEntity, createWorld, defineQuery } from 'bitecs';
-import {
-  AIState,
-  Enemy,
-  EnemyKind,
-  Health,
-  PlayerTag,
-  Transform,
-  Velocity,
-  type EnemyKindId,
-} from '../components';
+import { AIState, Enemy, EnemyKind, Health, Hittable, PlayerTag, Transform, Velocity, type EnemyKindId } from '../components';
 import { CONST, enemyStats } from './constants';
 import { ARENA_GRAVITY, buildDesertArena } from '../arena/DesertArena';
 import { Quality, type QualityMode } from '../render/quality';
+import { Fx } from '../render/Fx';
+import { BOSSES } from '../boss';
+import { SuitRig } from '../player/SuitRig';
 import type { SceneManager } from './SceneManager';
-import { createEnemyMesh, createGundam } from './MeshFactory';
+import { createEnemyMesh } from './MeshFactory';
 import { rollUpgrades } from './upgrades';
 import { Input } from '../systems/input';
+import { Bindings, SPECIALS, keyLabel } from '../systems/bindings';
 import { HUD } from '../ui/HUD';
+import { renderHangar, renderLoadout, showResult } from '../ui/Menus';
 import { SFX } from '../audio/sfx';
 import { Vfx, renderSystem, spawnExplosion } from '../systems/render';
 import { movementSystem } from '../systems/movement';
-import { combatSystem } from '../systems/combat';
+import { aimPoint, combatSystem } from '../systems/combat';
+import { resetSpecials, specialCooldown, specialReady } from '../systems/specials';
 import { aiSystem } from '../systems/ai';
 import { physicsSystem } from '../systems/physics';
-import type { Game, PlayerState, Upgrades } from './types';
+import type { DifficultyId, Game, GameState, Mode, PlayerState, Upgrades } from './types';
 
 const WAVES: EnemyKindId[][] = [
   [EnemyKind.Zaku, EnemyKind.Zaku, EnemyKind.Zaku],
@@ -40,13 +37,6 @@ const WAVES: EnemyKindId[][] = [
 
 const enemyQuery = defineQuery([Enemy]);
 
-function castShadows(root: THREE.Object3D): void {
-  root.traverse((o) => {
-    o.castShadow = true;
-    o.receiveShadow = true;
-  });
-}
-
 function freshPlayerState(): PlayerState {
   return {
     eid: -1,
@@ -55,21 +45,38 @@ function freshPlayerState(): PlayerState {
     venting: 0,
     ventCooldown: 0,
     boost: CONST.player.boostMax,
+    boostDelay: 0,
+    dashCharges: CONST.player.dashCharges,
     dashTime: 0,
     dashX: 0,
     dashZ: 1,
+    dashHeld: 0,
+    thrusting: false,
+    grounded: true,
+    vy: 0,
     iframes: 0,
-    weapon: 'rifle',
     fireCooldown: 0,
-    charge: -1,
+    bazookaCooldown: 0,
     burstShots: 0,
     burstTimer: 0,
     saber: 0,
     saberHit: true,
+    saberCombo: 0,
+    saberIdle: 99,
+    megaCharge: -1,
+    megaSlot: 0,
+    cooldowns: { missiles: 0, drones: 0, megabeam: 0, shield: 0, overload: 0 },
+    dronesTime: 0,
+    shieldUp: 0,
+    shieldPerfect: 0,
+    ult: 0,
+    overload: 0,
     lock: -1,
     shield: CONST.player.shield,
     shieldDelay: 0,
     afterimageTimer: 0,
+    damageTaken: 0,
+    damageDealt: 0,
   };
 }
 
@@ -77,28 +84,52 @@ function freshUpgrades(): Upgrades {
   return { rifleDmg: 1, speed: 1, boostMax: 1, lockRange: 1, burst: false };
 }
 
+function castShadows(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
+}
+
 export class GameLoop {
   private g: Game;
   private lastTime = 0;
-  private previewMesh: THREE.Group | null = null;
+  private preview: SuitRig | null = null;
   private previewAngle = 0;
+  private selectedBoss = 'typhon';
+  private difficultyId: DifficultyId = 'normal';
+  /** Where the loadout / pause screens return to. */
+  private returnState: GameState = 'title';
+  private endTimer = 0;
+  // trailer mode (F9 free camera + no HUD, F10 slow motion)
+  private trailer = false;
+  private slowMo = false;
+  private flyYaw = 0;
+  private flyPitch = 0;
 
   constructor(scene: SceneManager) {
     const quality = new Quality();
+    const bindings = new Bindings();
     this.g = {
       world: createWorld(),
       phys: new RAPIER.World({ x: 0, y: ARENA_GRAVITY, z: 0 }),
       scene,
-      input: new Input(scene.renderer.domElement),
+      input: new Input(scene.renderer.domElement, bindings),
+      bindings,
       hud: new HUD(),
       sfx: new SFX(),
       vfx: new Vfx(),
+      fx: new Fx(),
       meshes: new Map(),
       bodies: new Map(),
       player: freshPlayerState(),
+      rig: null,
       upgrades: freshUpgrades(),
       taken: new Set(),
       state: 'title',
+      mode: 'training',
+      difficulty: { id: 'normal', ...CONST.boss.typhon.difficulty.normal },
+      boss: null,
       wave: 0,
       kills: 0,
       score: 0,
@@ -116,7 +147,46 @@ export class GameLoop {
     this.wireUi();
     this.setupPreview();
     this.refreshQualityUi();
+    this.refreshSlots();
     if (location.hash.includes('debug')) this.installDebug();
+  }
+
+  // ---------- menus ----------
+
+  private setupPreview(): void {
+    const scene = this.g.scene.scene;
+    scene.background = new THREE.Color(0x060a14);
+    scene.add(new THREE.AmbientLight(0x334466, 2.2));
+    const key = new THREE.DirectionalLight(0xffc089, 3.4);
+    key.position.set(5, 8, 7);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x4477cc, 2.2);
+    rim.position.set(-5, 3, -6);
+    scene.add(rim);
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.4, 3.6, 0.2, 40),
+      new THREE.MeshStandardMaterial({ color: 0x141c28, roughness: 0.7, metalness: 0.5 }),
+    );
+    pad.position.y = -1.9;
+    scene.add(pad);
+    this.preview = new SuitRig();
+    scene.add(this.preview.root);
+    const cam = this.g.scene.camera;
+    cam.position.set(0, 1.2, 7);
+    cam.lookAt(0, 0.2, 0);
+  }
+
+  private updatePreview(dt: number): void {
+    if (!this.preview) return;
+    this.previewAngle += dt * 0.45;
+    this.preview.root.rotation.y = this.previewAngle;
+    this.preview.update(dt, {
+      speed: 0, forward: 0, right: 0, boosting: false, dashing: false, airborne: false, thrusting: false, vy: 0,
+      saber: -1, saberCombo: 0, charge: -1, shield: false, aiming: false,
+    });
+    const cam = this.g.scene.camera;
+    cam.position.set(Math.sin(0.5) * 6.6, 1.3, Math.cos(0.5) * 6.6);
+    cam.lookAt(0, 0.1, 0);
   }
 
   private refreshQualityUi(): void {
@@ -124,142 +194,102 @@ export class GameLoop {
     this.g.hud.setQuality(q.hudText(), q.mode, this.g.scene.isWebGPU);
   }
 
-  /** `#debug`: numeric state for automated checks (window.__dbg). */
-  private installDebug(): void {
-    const g = this.g;
-    let fps = 0;
-    let frames = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      frames++;
-      if (now - last >= 1000) {
-        fps = (frames * 1000) / (now - last);
-        frames = 0;
-        last = now;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-    (window as unknown as Record<string, unknown>).__dbg = {
-      state: () => {
-        const info = g.scene.renderer.info;
-        const eid = g.player.eid;
-        return {
-          state: g.state,
-          backend: g.scene.isWebGPU ? 'webgpu' : 'webgl2',
-          tier: g.quality.tier.name,
-          mode: g.quality.mode,
-          settled: g.quality.settled,
-          sampledFps: g.quality.lastFps,
-          fps,
-          pixelRatio: g.scene.pixelRatio,
-          drawCalls: info.render.drawCalls,
-          triangles: info.render.triangles,
-          arena: g.arena ? g.arena.stats() : null,
-          player: eid >= 0 ? { x: Transform.x[eid], y: Transform.y[eid], z: Transform.z[eid] } : null,
-          groundAtPlayer: g.arena && eid >= 0 ? g.arena.groundHeight(Transform.x[eid], Transform.z[eid]) : null,
-          enemies: enemyQuery(g.world).length,
-        };
-      },
-      /** Ray-cast the physics heightfield and compare with the height function. */
-      groundError: (samples = 200) => {
-        if (!g.arena) return null;
-        let worst = 0;
-        for (let i = 0; i < samples; i++) {
-          const x = (Math.random() * 2 - 1) * 190;
-          const z = (Math.random() * 2 - 1) * 190;
-          const ray = new RAPIER.Ray({ x, y: 200, z }, { x: 0, y: -1, z: 0 });
-          const hit = g.phys.castRay(ray, 400, true);
-          if (!hit) return Infinity;
-          // ruins sit above the ground, so only count hits at or below it
-          const y = 200 - hit.timeOfImpact;
-          const err = g.arena.groundHeight(x, z) - y;
-          if (err > worst) worst = err;
-          if (y < g.arena.groundHeight(x, z) - 0.5) worst = Math.max(worst, 99);
-        }
-        return worst;
-      },
-      setQuality: (mode: QualityMode) => g.quality.setMode(mode),
-      blast: (x: number, z: number, strength = 1.5) => {
-        if (!g.arena) return;
-        spawnExplosion(g, new THREE.Vector3(x, g.arena.groundHeight(x, z) + 1, z), strength);
-      },
-      /** Park the camera for inspection; call with no arguments to release. */
-      cam: (px?: number, py?: number, pz?: number, tx = 0, ty = 0, tz = 0) => {
-        g.scene.freeCamera = px !== undefined;
-        if (px !== undefined) {
-          g.scene.camera.position.set(px, py ?? 10, pz ?? 0);
-          g.scene.camera.lookAt(tx, ty, tz);
-        }
-      },
-      killEnemies: () => {
-        for (const e of enemyQuery(g.world)) Health.hp[e] = 0;
-      },
-    };
-  }
-
-  private setupPreview(): void {
-    const scene = this.g.scene.scene;
-    scene.background = new THREE.Color(0x060a14);
-    scene.add(new THREE.AmbientLight(0x223355, 1.8));
-    const key = new THREE.DirectionalLight(0x88bbff, 3.2);
-    key.position.set(5, 10, 7);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x3366bb, 1.4);
-    rim.position.set(-5, 2, -5);
-    scene.add(rim);
-    const ground = new THREE.Mesh(
-      new THREE.CylinderGeometry(4, 4, 0.1, 32),
-      new THREE.MeshStandardMaterial({ color: 0x0a1828, roughness: 0.9, metalness: 0.3 }),
+  private refreshSlots(): void {
+    const b = this.g.bindings;
+    this.g.hud.setLayout(
+      CONST.player.dashCharges,
+      b.slots.map((id, i) => ({ key: keyLabel(b.keys[b.slotAction(i)]), short: SPECIALS[id].short })),
     );
-    ground.position.y = -0.55;
-    scene.add(ground);
-    this.previewMesh = createGundam();
-    scene.add(this.previewMesh);
-    // Point camera at Gundam immediately
-    const cam = this.g.scene.camera;
-    cam.position.set(0, 3.5, 7);
-    cam.lookAt(0, 1.5, 0);
   }
 
-  private updatePreview(dt: number): void {
-    if (!this.previewMesh) return;
-    this.previewAngle += dt * 0.5;
-    this.previewMesh.rotation.y = this.previewAngle;
-    const cam = this.g.scene.camera;
-    const r = 6.5;
-    cam.position.set(Math.sin(this.previewAngle * 0.22) * r, 3.5, Math.cos(this.previewAngle * 0.22) * r);
-    cam.lookAt(0, 1.5, 0);
+  private showHangar(): void {
+    const g = this.g;
+    g.state = 'hangar';
+    g.hud.setHudVisible(false);
+    g.hud.clearTransient();
+    g.input.releaseLock();
+    renderHangar(this.selectedBoss, this.difficultyId, (id) => {
+      this.selectedBoss = id;
+      this.showHangar();
+    });
+    g.hud.showScreen('hangar');
+  }
+
+  private openLoadout(): void {
+    const g = this.g;
+    this.returnState = g.state === 'playing' || g.state === 'cleared' ? 'paused' : g.state;
+    g.state = 'loadout';
+    g.input.releaseLock();
+    g.input.clear();
+    renderLoadout(g.bindings, g.input, () => this.refreshSlots());
+    g.hud.showScreen('loadout');
+  }
+
+  private closeLoadout(): void {
+    const g = this.g;
+    g.state = this.returnState;
+    if (g.state === 'paused') g.hud.showScreen('pause');
+    else if (g.state === 'hangar') this.showHangar();
+    else g.hud.showScreen('title');
   }
 
   private wireUi(): void {
     const g = this.g;
-    const byId = (id: string) => document.getElementById(id)!;
-    byId('btn-start').addEventListener('click', () => {
+    const on = (id: string, fn: () => void) => document.getElementById(id)!.addEventListener('click', fn);
+    on('btn-start', () => {
       void g.sfx.init(); // first user gesture: safe to spin up audio
-      this.startGame();
+      this.showHangar();
     });
-    document.querySelectorAll<HTMLButtonElement>('.quality-btn').forEach((btn) => {
+    document.querySelectorAll<HTMLButtonElement>('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.difficultyId = btn.dataset.difficulty as DifficultyId;
+        this.showHangar();
+      });
+    });
+    on('btn-launch', () => this.startRun('boss'));
+    on('btn-training', () => this.startRun('training'));
+    on('btn-hangar-loadout', () => this.openLoadout());
+    on('btn-hangar-back', () => {
+      g.state = 'title';
+      g.hud.showScreen('title');
+    });
+    document.querySelectorAll<HTMLButtonElement>('.quality-btn[data-quality]').forEach((btn) => {
       btn.addEventListener('click', () => {
         g.quality.setMode(btn.dataset.quality as QualityMode);
         this.refreshQualityUi();
       });
     });
-    byId('btn-resume').addEventListener('click', () => this.resume());
-    byId('btn-quit').addEventListener('click', () => this.quitToTitle());
-    byId('btn-again-lose').addEventListener('click', () => this.startGame());
-    byId('btn-again-win').addEventListener('click', () => this.startGame());
+    on('btn-resume', () => this.resume());
+    on('btn-quit', () => this.showHangar());
+    on('btn-pause-loadout', () => this.openLoadout());
+    on('btn-loadout-close', () => this.closeLoadout());
+    on('btn-loadout-reset', () => {
+      g.bindings.reset();
+      this.refreshSlots();
+      renderLoadout(g.bindings, g.input, () => this.refreshSlots());
+    });
+    on('btn-result-hangar', () => this.showHangar());
+    on('btn-result-retry', () => this.startRun('boss'));
+    on('btn-again-lose', () => this.startRun(g.mode));
+    on('btn-lose-hangar', () => this.showHangar());
+    on('btn-again-win', () => this.startRun('training'));
+    on('btn-win-hangar', () => this.showHangar());
     g.input.onLockLost = () => {
-      if (g.state === 'playing' || g.state === 'cleared') this.pause();
+      if ((g.state === 'playing' || g.state === 'cleared') && !this.trailer) this.pause();
     };
     g.hud.showScreen('title');
   }
 
   // ---------- run setup ----------
 
-  private startGame(): void {
+  private startRun(mode: Mode): void {
     const g = this.g;
-    this.previewMesh = null; // mesh lived in old scene; newScene() below replaces it
+    const card = BOSSES.find((b) => b.id === this.selectedBoss);
+    if (mode === 'boss' && !card?.create) mode = 'training';
+    this.preview = null; // lived in the old scene; newScene() below replaces it
+    g.boss?.dispose();
+    g.boss = null;
+    resetSpecials(g);
     g.arena?.dispose();
     g.phys.free();
     g.world = createWorld();
@@ -268,6 +298,7 @@ export class GameLoop {
     g.bodies.clear();
     const scene = g.scene.newScene();
     g.vfx.attach(scene);
+    g.fx = new Fx();
     g.arena = buildDesertArena(scene, g.phys);
     g.arena.applyQuality(g.quality.tier);
     g.scene.groundHeight = g.arena.groundHeight;
@@ -275,16 +306,33 @@ export class GameLoop {
     g.player = freshPlayerState();
     g.upgrades = freshUpgrades();
     g.taken.clear();
+    g.mode = mode;
+    g.difficulty =
+      mode === 'boss'
+        ? { id: this.difficultyId, ...CONST.boss.typhon.difficulty[this.difficultyId] }
+        : { id: 'hard', bossDamage: 1, playerDamage: 1, telegraph: 1 };
     g.wave = 0;
     g.kills = 0;
     g.score = 0;
     g.elapsed = 0;
+    this.endTimer = 0;
+    this.trailer = false;
+    this.slowMo = false;
+    g.scene.freeCamera = false;
     this.createPlayer();
+    g.hud.clearTransient();
     g.hud.showScreen(null);
     g.hud.setHudVisible(true);
+    g.hud.setBoss(null);
     g.state = 'playing';
+    g.input.clear();
     g.input.requestLock();
-    this.nextWave();
+    if (mode === 'boss') {
+      g.boss = card!.create!(g);
+      g.hud.showWarning(`WARNING: ${g.boss.name} APPROACHING`, 3200);
+    } else {
+      this.nextWave();
+    }
   }
 
   private makeBody(x: number, y: number, z: number, halfH: number, r: number): RAPIER.RigidBody {
@@ -307,12 +355,12 @@ export class GameLoop {
     Transform.y[eid] = spawn.y;
     Transform.z[eid] = spawn.z;
     Transform.rotY[eid] = Math.PI; // face the arena centre, away from the camera
+    Velocity.y[eid] = NaN;
     Health.hp[eid] = CONST.player.hp;
     Health.max[eid] = CONST.player.hp;
-    const mesh = createGundam();
-    castShadows(mesh);
-    g.scene.scene.add(mesh);
-    g.meshes.set(eid, mesh);
+    g.rig = new SuitRig();
+    g.scene.scene.add(g.rig.root);
+    g.meshes.set(eid, g.rig.root);
     g.bodies.set(eid, this.makeBody(spawn.x, spawn.y, spawn.z, 1.0, 0.8));
     g.player.eid = eid;
     g.scene.snapCamera(spawn);
@@ -326,6 +374,10 @@ export class GameLoop {
     addComponent(g.world, Velocity, eid);
     addComponent(g.world, Health, eid);
     addComponent(g.world, Enemy, eid);
+    addComponent(g.world, Hittable, eid);
+    const big = kind === EnemyKind.Char;
+    Hittable.radius[eid] = big ? 2.1 : 1.7;
+    Hittable.yOff[eid] = 0.6;
     Transform.x[eid] = pos.x;
     Transform.y[eid] = pos.y;
     Transform.z[eid] = pos.z;
@@ -343,7 +395,6 @@ export class GameLoop {
     castShadows(mesh);
     g.scene.scene.add(mesh);
     g.meshes.set(eid, mesh);
-    const big = kind === EnemyKind.Char;
     g.bodies.set(eid, this.makeBody(pos.x, pos.y, pos.z, big ? 1.1 : 1.0, big ? 0.95 : 0.85));
   }
 
@@ -359,8 +410,8 @@ export class GameLoop {
       this.spawnEnemy(kind, new THREE.Vector3(x, g.arena!.groundHeight(x, z) + 2.2, z));
     });
     if (g.wave === 5) {
-      g.hud.showWarning();
-      g.hud.showTaunt('I am Char!');
+      g.hud.showWarning('WARNING: ACE DETECTED');
+      g.hud.showTaunt('Show me what that machine can do!');
     } else {
       g.hud.showBanner(`WAVE ${g.wave}`, 1600);
     }
@@ -371,6 +422,7 @@ export class GameLoop {
   private pause(): void {
     this.g.state = 'paused';
     this.g.input.releaseLock();
+    this.g.input.clear();
     this.g.hud.showScreen('pause');
   }
 
@@ -378,12 +430,6 @@ export class GameLoop {
     this.g.state = 'playing';
     this.g.hud.showScreen(null);
     this.g.input.requestLock();
-  }
-
-  private quitToTitle(): void {
-    this.g.state = 'title';
-    this.g.hud.setHudVisible(false);
-    this.g.hud.showScreen('title');
   }
 
   private showUpgradeScreen(after: 'wave' | 'victory'): void {
@@ -399,7 +445,7 @@ export class GameLoop {
         g.taken.add(id);
         g.hud.showScreen(null);
         if (after === 'victory') {
-          this.victory();
+          this.trainingVictory();
         } else {
           g.state = 'playing';
           g.input.requestLock();
@@ -409,17 +455,31 @@ export class GameLoop {
     );
   }
 
-  private victory(): void {
+  private trainingVictory(): void {
     const g = this.g;
     g.state = 'victory';
     g.input.releaseLock();
     g.hud.setHudVisible(false);
     const timeBonus = Math.max(0, 3000 - Math.floor(g.elapsed) * 10);
     const total = g.kills * 100 + timeBonus;
-    g.hud.setScoreText(
-      `SCORE: ${total}  (${g.kills} kills x 100 + time bonus ${timeBonus} — ${Math.floor(g.elapsed)}s)`,
-    );
+    g.hud.setScoreText(`SCORE: ${total}  (${g.kills} kills x 100 + time bonus ${timeBonus} — ${Math.floor(g.elapsed)}s)`);
     g.hud.showScreen('victory');
+  }
+
+  private bossVictory(): void {
+    const g = this.g;
+    g.state = 'result';
+    g.input.releaseLock();
+    g.hud.setHudVisible(false);
+    showResult({
+      boss: this.selectedBoss,
+      bossName: g.boss?.name ?? 'TARGET',
+      difficulty: g.difficulty.id,
+      time: g.elapsed,
+      damageTaken: g.player.damageTaken,
+      damageDealt: g.player.damageDealt,
+    });
+    g.hud.showScreen('result');
   }
 
   private gameOver(): void {
@@ -427,7 +487,11 @@ export class GameLoop {
     g.state = 'gameover';
     g.input.releaseLock();
     g.hud.setHudVisible(false);
-    g.hud.setGameOverText(`Wave ${g.wave} — ${g.kills} enemies destroyed`);
+    g.hud.setGameOverText(
+      g.mode === 'boss' && g.boss
+        ? `${g.boss.name} at ${Math.ceil((g.boss.hp / g.boss.hpMax) * 100)}% — phase ${g.boss.phase}`
+        : `Wave ${g.wave} — ${g.kills} enemies destroyed`,
+    );
     g.hud.showScreen('gameover');
   }
 
@@ -437,95 +501,152 @@ export class GameLoop {
     this.lastTime = performance.now();
     const frame = (now: number) => {
       const rawDt = (now - this.lastTime) / 1000;
-      const dt = Math.min(0.05, rawDt);
       this.lastTime = now;
-      this.update(dt, rawDt);
+      this.update(Math.min(0.05, rawDt), rawDt);
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
   }
 
-  private update(dt: number, rawDt: number): void {
+  private stepSim(dt: number): void {
+    const g = this.g;
+    g.elapsed += dt;
+    movementSystem(g, dt);
+    aiSystem(g, dt);
+    g.boss?.update(dt);
+    physicsSystem(g, dt);
+    combatSystem(g, dt);
+
+    // player death
+    if (Health.hp[g.player.eid] <= 0) {
+      const e = g.player.eid;
+      spawnExplosion(g, new THREE.Vector3(Transform.x[e], Transform.y[e] + 1, Transform.z[e]), 2.5);
+      g.sfx.play('explosion');
+      this.gameOver();
+      return;
+    }
+
+    if (g.mode === 'boss') {
+      // boss down: let the wreck burn for a moment, then the result screen
+      if (g.boss?.dead) {
+        this.endTimer += dt;
+        if (this.endTimer > 4.5) this.bossVictory();
+      }
+      return;
+    }
+
+    // training: wave clear -> 3 s pause -> next wave / upgrades / victory
+    if (g.state === 'playing' && enemyQuery(g.world).length === 0) {
+      g.state = 'cleared';
+      g.clearTimer = 3;
+      g.hud.showBanner('WAVE CLEARED', 2600);
+      g.sfx.play('waveclear');
+    } else if (g.state === 'cleared') {
+      g.clearTimer -= dt;
+      if (g.clearTimer <= 0) {
+        if (g.wave === 5) this.showUpgradeScreen('victory');
+        else if (g.wave === 2 || g.wave === 4) this.showUpgradeScreen('wave');
+        else {
+          g.state = 'playing';
+          this.nextWave();
+        }
+      }
+    }
+  }
+
+  private updateTrailer(dt: number): void {
+    const g = this.g;
+    const cam = g.scene.camera;
+    const { dx, dy } = g.input.consumeMouseDelta();
+    this.flyYaw -= dx * 0.0026;
+    this.flyPitch = THREE.MathUtils.clamp(this.flyPitch - dy * 0.0026, -1.5, 1.5);
+    cam.rotation.set(this.flyPitch, this.flyYaw, 0, 'YXZ');
+    const speed = (g.input.isDown('ShiftLeft') ? 70 : 22) * dt;
+    const fwd = new THREE.Vector3(0, 0, -1).applyEuler(cam.rotation);
+    const right = new THREE.Vector3(1, 0, 0).applyEuler(cam.rotation);
+    const move = (code: string) => (g.input.isDown(code) ? 1 : 0);
+    cam.position.addScaledVector(fwd, (move('KeyW') - move('KeyS')) * speed);
+    cam.position.addScaledVector(right, (move('KeyD') - move('KeyA')) * speed);
+    cam.position.y += (move('Space') - move('KeyC')) * speed;
+  }
+
+  private toggleTrailer(): void {
+    const g = this.g;
+    this.trailer = !this.trailer;
+    g.scene.freeCamera = this.trailer;
+    g.input.suppressed = this.trailer;
+    g.hud.setHudVisible(!this.trailer);
+    document.body.classList.toggle('trailer', this.trailer);
+    if (this.trailer) {
+      const e = new THREE.Euler().setFromQuaternion(g.scene.camera.quaternion, 'YXZ');
+      this.flyYaw = e.y;
+      this.flyPitch = e.x;
+      g.input.requestLock();
+    }
+  }
+
+  private update(frameDt: number, rawDt: number): void {
     const g = this.g;
     const inCombat = g.state === 'playing' || g.state === 'cleared';
 
     if (inCombat) {
-      g.elapsed += dt;
+      if (g.input.wasPressed('F9')) this.toggleTrailer();
+      if (g.input.wasPressed('F10')) this.slowMo = !this.slowMo;
+    }
+    const dt = frameDt * (this.slowMo && inCombat ? 0.2 : 1);
+
+    if (inCombat) {
       // re-acquire pointer lock if the user clicked back in
-      if (!g.input.locked && g.input.wasMousePressed(0)) g.input.requestLock();
-      if (g.input.wasPressed('Escape') && !g.input.locked) {
-        this.pause();
+      if (!g.input.locked && g.input.wasPressed('Mouse0')) g.input.requestLock();
+      if (g.input.pressed('loadout') && !this.trailer) {
+        this.openLoadout();
+      } else if (g.fx.hitStopFrames > 0) {
+        g.fx.hitStopFrames -= 1; // frozen frame: sells the saber hit
       } else {
-        movementSystem(g, dt);
-        aiSystem(g, dt);
-        physicsSystem(g, dt);
-        combatSystem(g, dt);
-
-        // player death
-        if (Health.hp[g.player.eid] <= 0) {
-          spawnExplosion(
-            g,
-            new THREE.Vector3(Transform.x[g.player.eid], Transform.y[g.player.eid] + 1, Transform.z[g.player.eid]),
-            2.5,
-          );
-          g.sfx.play('explosion');
-          this.gameOver();
-        }
-
-        // wave clear -> 3s pause -> next wave / upgrades / victory
-        if (g.state === 'playing' && enemyQuery(g.world).length === 0) {
-          g.state = 'cleared';
-          g.clearTimer = 3;
-          g.hud.showBanner('WAVE CLEARED', 2600);
-          g.sfx.play('waveclear');
-        } else if (g.state === 'cleared') {
-          g.clearTimer -= dt;
-          if (g.clearTimer <= 0) {
-            if (g.wave === 5) this.showUpgradeScreen('victory');
-            else if (g.wave === 2 || g.wave === 4) this.showUpgradeScreen('wave');
-            else {
-              g.state = 'playing';
-              this.nextWave();
-            }
-          }
-        }
+        this.stepSim(dt);
       }
     }
+    g.fx.update(frameDt);
 
-    // preview camera orbits the suit on the title screen
-    if (g.state === 'title') this.updatePreview(dt);
+    // preview orbits the suit on the title / hangar / loadout screens
+    if (!g.arena) this.updatePreview(frameDt);
 
     // camera follows the player whenever a run exists
     if (g.arena && g.player.eid >= 0) {
       const eid = g.player.eid;
       const playerPos = new THREE.Vector3(Transform.x[eid], Transform.y[eid], Transform.z[eid]);
-      const lockPos =
-        g.player.lock >= 0
-          ? new THREE.Vector3(Transform.x[g.player.lock], Transform.y[g.player.lock] + 1, Transform.z[g.player.lock])
-          : null;
-      const { dx, dy } = g.input.consumeMouseDelta();
-      const useDelta = inCombat && g.input.locked;
-      g.scene.updateCamera(playerPos, lockPos, useDelta ? dx : 0, useDelta ? dy : 0, dt);
-      g.arena.update(dt, g.scene.camera, playerPos);
-      renderSystem(g, inCombat ? dt : 0);
+      const lockPos = g.player.lock >= 0 ? aimPoint(g.player.lock) : null;
+      const live = g.state === 'playing' || g.state === 'cleared';
+      if (this.trailer) {
+        this.updateTrailer(frameDt);
+      } else {
+        const { dx, dy } = g.input.consumeMouseDelta();
+        const useDelta = live && g.input.locked;
+        g.scene.shake = g.fx.trauma;
+        g.scene.updateCamera(playerPos, lockPos, useDelta ? dx : 0, useDelta ? dy : 0, frameDt, g.boss && !g.boss.dead ? 1.35 : 1);
+      }
+      g.arena.update(live ? dt : 0, g.scene.camera, playerPos);
+      renderSystem(g, live ? dt : 0);
       this.updateHud(lockPos);
-      if (inCombat && !g.quality.settled) {
+      if (live && !g.quality.settled) {
         g.quality.sample(rawDt);
         if (g.quality.settled) this.refreshQualityUi();
       }
     }
 
-    g.scene.render(dt);
+    g.scene.render(frameDt);
     g.input.endFrame();
   }
 
   private updateHud(lockPos: THREE.Vector3 | null): void {
     const g = this.g;
     const P = g.player;
-    let info = `HEAT +${P.weapon === 'rifle' ? CONST.weapons.rifle.heat : CONST.weapons.bazooka.heat}`;
-    if (P.venting > 0) info = 'VENTING...';
-    else if (P.overheat > 0) info = 'LOCKED';
-    else if (P.charge >= 0) info = 'CHARGING';
+    let status = '';
+    if (P.venting > 0) status = 'VENTING';
+    else if (P.overheat > 0) status = 'WEAPONS LOCKED';
+    else if (P.megaCharge >= 0) status = `CHARGING ${Math.round((P.megaCharge / CONST.specials.megabeam.charge) * 100)}%`;
+    else if (P.overload > 0) status = `OVERLOAD ${P.overload.toFixed(1)}`;
+    else if (P.shieldUp > 0) status = P.shieldPerfect > 0 ? 'DEFLECT' : 'GUARD';
     g.hud.update({
       hp: Health.hp[P.eid],
       hpMax: Health.max[P.eid],
@@ -534,11 +655,21 @@ export class GameLoop {
       heat: P.heat,
       boost: P.boost,
       boostMax: CONST.player.boostMax * g.upgrades.boostMax,
-      wave: Math.max(1, g.wave),
-      enemies: enemyQuery(g.world).length,
-      weapon: P.weapon === 'rifle' ? 'BEAM RIFLE' : 'HYPER BAZOOKA',
-      weaponInfo: info,
+      dash: P.dashCharges,
       overheat: P.overheat > 0,
+      status,
+      slots: g.bindings.slots.map((id) => ({
+        cooldown: specialCooldown(g, id),
+        ready: specialReady(g, id),
+        active:
+          (id === 'drones' && P.dronesTime > 0) ||
+          (id === 'overload' && P.overload > 0) ||
+          (id === 'megabeam' && P.megaCharge >= 0) ||
+          (id === 'shield' && P.shieldUp > 0),
+        meter: id === 'overload' ? P.ult / 100 : 0,
+      })),
+      topLine: g.mode === 'training' ? `WAVE ${Math.max(1, g.wave)}/5` : '',
+      subLine: g.mode === 'training' ? `ENEMIES: ${enemyQuery(g.world).length}` : '',
     });
     if (lockPos) {
       const s = g.scene.worldToScreen(lockPos);
@@ -547,5 +678,138 @@ export class GameLoop {
       g.hud.setReticle(0, 0, false);
     }
     g.hud.setAimState(g.input.locked, P.lock >= 0);
+  }
+
+  // ---------- debug ----------
+
+  /** `#debug`: numeric state and controls for automated checks (window.__dbg). */
+  private installDebug(): void {
+    const g = this.g;
+    let fps = 0;
+    let frames = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      frames++;
+      if (now - last >= 1000) {
+        fps = (frames * 1000) / (now - last);
+        frames = 0;
+        last = now;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as Record<string, unknown>).__dbg = {
+      game: g,
+      state: () => {
+        const info = g.scene.renderer.info;
+        const eid = g.player.eid;
+        const P = g.player;
+        return {
+          state: g.state,
+          mode: g.mode,
+          elapsed: g.elapsed,
+          backend: g.scene.isWebGPU ? 'webgpu' : 'webgl2',
+          tier: g.quality.tier.name,
+          qualityMode: g.quality.mode,
+          settled: g.quality.settled,
+          sampledFps: g.quality.lastFps,
+          fps,
+          pixelRatio: g.scene.pixelRatio,
+          drawCalls: info.render.drawCalls,
+          triangles: info.render.triangles,
+          arena: g.arena ? g.arena.stats() : null,
+          player:
+            eid >= 0
+              ? {
+                  x: Transform.x[eid], y: Transform.y[eid], z: Transform.z[eid], rot: Transform.rotY[eid],
+                  hp: Health.hp[eid], shield: P.shield, heat: P.heat, boost: P.boost, dash: P.dashCharges,
+                  grounded: P.grounded, thrusting: P.thrusting, iframes: P.iframes, ult: P.ult, overload: P.overload,
+                  lock: P.lock, saberCombo: P.saberCombo, megaCharge: P.megaCharge, shieldUp: P.shieldUp,
+                  drones: P.dronesTime, cooldowns: { ...P.cooldowns }, damageTaken: P.damageTaken, damageDealt: P.damageDealt,
+                }
+              : null,
+          groundAtPlayer: g.arena && eid >= 0 ? g.arena.groundHeight(Transform.x[eid], Transform.z[eid]) : null,
+          enemies: enemyQuery(g.world).length,
+          enemyHp: [...enemyQuery(g.world)].map((e) => Health.hp[e]),
+          boss: g.boss ? g.boss.debug() : null,
+          slots: [...g.bindings.slots],
+        };
+      },
+      /** Ray-cast the physics heightfield and compare with the height function. */
+      groundError: (samples = 200) => {
+        if (!g.arena) return null;
+        let worst = 0;
+        for (let i = 0; i < samples; i++) {
+          const x = (Math.random() * 2 - 1) * 190;
+          const z = (Math.random() * 2 - 1) * 190;
+          const ray = new RAPIER.Ray({ x, y: 200, z }, { x: 0, y: -1, z: 0 });
+          const hit = g.phys.castRay(ray, 400, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+          if (!hit) return Infinity;
+          const y = 200 - hit.timeOfImpact;
+          // ruins sit above the ground, so only a surface *below* it is an error
+          worst = Math.max(worst, g.arena.groundHeight(x, z) - y);
+        }
+        return worst;
+      },
+      setQuality: (mode: QualityMode) => g.quality.setMode(mode),
+      blast: (x: number, z: number, strength = 1.5) => {
+        if (!g.arena) return;
+        spawnExplosion(g, new THREE.Vector3(x, g.arena.groundHeight(x, z) + 1, z), strength);
+      },
+      /** Park the camera for inspection; call with no arguments to release. */
+      cam: (px?: number, py?: number, pz?: number, tx = 0, ty = 0, tz = 0) => {
+        g.scene.freeCamera = px !== undefined;
+        if (px !== undefined) {
+          g.scene.camera.position.set(px, py ?? 10, pz ?? 0);
+          g.scene.camera.lookAt(tx, ty, tz);
+        }
+      },
+      setEnemyHp: (hp: number) => {
+        for (const e of enemyQuery(g.world)) {
+          Health.hp[e] = hp;
+          Health.max[e] = hp;
+        }
+      },
+      /** Put the player `dist` in front of the nearest enemy, facing it. */
+      nearEnemy: (dist: number) => {
+        const list = [...enemyQuery(g.world)];
+        if (list.length === 0) return -1;
+        const e = list[0];
+        const x = Transform.x[e];
+        const z = Transform.z[e] + dist;
+        const p = g.player.eid;
+        const y = Transform.y[e];
+        g.bodies.get(p)?.setTranslation({ x, y, z }, true);
+        Transform.x[p] = x;
+        Transform.y[p] = y;
+        Transform.z[p] = z;
+        Transform.rotY[p] = Math.PI;
+        g.scene.camYaw = 0;
+        g.player.lock = e;
+        return e;
+      },
+      killEnemies: () => {
+        for (const e of enemyQuery(g.world)) Health.hp[e] = 0;
+      },
+      /** Move the player (and its physics body). */
+      teleport: (x: number, z: number, y?: number) => {
+        const e = g.player.eid;
+        const ty = y ?? (g.arena ? g.arena.groundHeight(x, z) + 2 : 2);
+        g.bodies.get(e)?.setTranslation({ x, y: ty, z }, true);
+        g.bodies.get(e)?.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        Transform.x[e] = x;
+        Transform.y[e] = ty;
+        Transform.z[e] = z;
+      },
+      set: (patch: Partial<PlayerState>) => Object.assign(g.player, patch),
+      setHp: (hp: number) => {
+        Health.hp[g.player.eid] = hp;
+      },
+      start: (mode: Mode, difficulty?: DifficultyId) => {
+        if (difficulty) this.difficultyId = difficulty;
+        void g.sfx.init();
+        this.startRun(mode);
+      },
+    };
   }
 }

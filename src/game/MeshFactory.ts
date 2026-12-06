@@ -252,3 +252,18 @@ export function makeGhost(src: THREE.Object3D): THREE.Object3D {
   });
   return clone;
 }
+
+/** Player remote drone: a small finned pod with a glowing eye. */
+export function createDroneMesh(): THREE.Group {
+  const g = new THREE.Group();
+  add(g, B(0.3, 0.22, 0.7), 0xd8d4c8);
+  add(g, B(0.7, 0.04, 0.3), 0x2a3848, 0, 0, -0.12);
+  add(g, B(0.04, 0.5, 0.3), 0x2a3848, 0, 0, -0.12);
+  const eye = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 8, 8),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0x66ffe0).multiplyScalar(GLOW) }),
+  );
+  eye.position.z = 0.36;
+  g.add(eye);
+  return g;
+}

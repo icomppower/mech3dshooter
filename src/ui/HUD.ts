@@ -1,4 +1,13 @@
-// All HUD/menu work is pure DOM manipulation over the overlays in index.html.
+// In-fight HUD: pure DOM over the overlays in index.html.
+
+export interface SlotView {
+  /** 0 = ready .. 1 = just used. */
+  cooldown: number;
+  ready: boolean;
+  active: boolean;
+  /** Optional 0..1 meter along the slot's bottom edge (Overload charge). */
+  meter: number;
+}
 
 export interface HudData {
   hp: number;
@@ -8,11 +17,21 @@ export interface HudData {
   heat: number;
   boost: number;
   boostMax: number;
-  wave: number;
-  enemies: number;
-  weapon: string;
-  weaponInfo: string;
+  dash: number;
   overheat: boolean;
+  status: string;
+  slots: SlotView[];
+  topLine: string;
+  subLine: string;
+}
+
+export interface BossView {
+  name: string;
+  /** 0..1 */
+  hp: number;
+  status: string;
+  /** Phase thresholds as fractions, drawn as ticks on the bar. */
+  marks: number[];
 }
 
 export interface UpgradeCard {
@@ -21,9 +40,9 @@ export interface UpgradeCard {
   desc: string;
 }
 
-type ScreenName = 'title' | 'upgrade' | 'pause' | 'gameover' | 'victory';
+export type ScreenName = 'title' | 'hangar' | 'upgrade' | 'pause' | 'loadout' | 'result' | 'gameover' | 'victory';
 
-const SCREENS: ScreenName[] = ['title', 'upgrade', 'pause', 'gameover', 'victory'];
+const SCREENS: ScreenName[] = ['title', 'hangar', 'upgrade', 'pause', 'loadout', 'result', 'gameover', 'victory'];
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -35,11 +54,13 @@ export class HUD {
   private shieldFill = el('shield-fill');
   private heatFill = el('heat-fill');
   private boostFill = el('boost-fill');
+  private dashPips = el('dash-pips');
+  private slotsEl = el('slots');
   private waveText = el('wave-text');
   private enemyText = el('enemy-text');
-  private weaponName = el('weapon-name');
-  private weaponInfo = el('weapon-info');
+  private statusText = el('status-text');
   private reticle = el('reticle');
+  private lockLabel = el('lock-label');
   private crosshair = el('crosshair');
   private aimHint = el('aim-hint');
   private overheatOverlay = el('overheat-overlay');
@@ -48,6 +69,14 @@ export class HUD {
   private damageFlash = el('damage-flash');
   private banner = el('banner');
   private taunt = el('taunt');
+  private bossBar = el('boss-bar');
+  private bossFill = el('boss-fill');
+  private bossName = el('boss-name');
+  private bossStatus = el('boss-status');
+  private bossMarks = el('boss-marks');
+  private pipFills: HTMLElement[] = [];
+  private slotEls: { root: HTMLElement; cd: HTMLElement; meter: HTMLElement }[] = [];
+  private marksKey = '';
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private tauntTimer: ReturnType<typeof setTimeout> | null = null;
   private warnTimer: ReturnType<typeof setTimeout> | null = null;
@@ -62,6 +91,33 @@ export class HUD {
     }
   }
 
+  /** (Re)build the dash pips and the five weapon slots. */
+  setLayout(dashCharges: number, slots: { key: string; short: string }[]): void {
+    this.dashPips.innerHTML = '';
+    this.pipFills = [];
+    for (let i = 0; i < dashCharges; i++) {
+      const pip = document.createElement('div');
+      pip.className = 'pip';
+      const fill = document.createElement('i');
+      pip.appendChild(fill);
+      this.dashPips.appendChild(pip);
+      this.pipFills.push(fill);
+    }
+    this.slotsEl.innerHTML = '';
+    this.slotEls = slots.map((s) => {
+      const root = document.createElement('div');
+      root.className = 'slot';
+      root.innerHTML = `<span class="slot-key">${s.key}</span><span class="slot-name">${s.short}</span>`;
+      const cd = document.createElement('div');
+      cd.className = 'slot-cd';
+      const meter = document.createElement('div');
+      meter.className = 'slot-meter';
+      root.append(cd, meter);
+      this.slotsEl.appendChild(root);
+      return { root, cd, meter };
+    });
+  }
+
   update(d: HudData): void {
     const hpPct = Math.max(0, d.hp / d.hpMax);
     this.hpFill.style.width = `${hpPct * 100}%`;
@@ -71,18 +127,42 @@ export class HUD {
     this.heatFill.style.width = `${heatPct * 100}%`;
     this.heatFill.className = `fill ${heatPct > 0.85 ? 'heat-red' : heatPct > 0.55 ? 'heat-orange' : 'heat-blue'}`;
     this.boostFill.style.width = `${Math.max(0, (d.boost / d.boostMax) * 100)}%`;
-    this.waveText.textContent = `WAVE ${d.wave}/5`;
-    this.enemyText.textContent = `ENEMIES: ${d.enemies}`;
-    this.weaponName.textContent = d.weapon;
-    this.weaponInfo.textContent = d.weaponInfo;
+    for (let i = 0; i < this.pipFills.length; i++) {
+      this.pipFills[i].style.width = `${Math.max(0, Math.min(1, d.dash - i)) * 100}%`;
+    }
+    for (let i = 0; i < this.slotEls.length; i++) {
+      const v = d.slots[i];
+      const s = this.slotEls[i];
+      if (!v) continue;
+      s.cd.style.height = `${v.cooldown * 100}%`;
+      s.meter.style.width = `${v.meter * 100}%`;
+      s.root.classList.toggle('ready', v.ready);
+      s.root.classList.toggle('active', v.active);
+    }
+    this.waveText.textContent = d.topLine;
+    this.enemyText.textContent = d.subLine;
+    this.statusText.textContent = d.status;
     this.overheatOverlay.classList.toggle('hidden', !d.overheat);
+  }
+
+  setBoss(view: BossView | null): void {
+    this.bossBar.classList.toggle('hidden', view === null);
+    if (!view) return;
+    this.bossName.textContent = view.name;
+    this.bossFill.style.width = `${Math.max(0, Math.min(1, view.hp)) * 100}%`;
+    this.bossStatus.textContent = view.status;
+    const key = view.marks.join(',');
+    if (key !== this.marksKey) {
+      this.marksKey = key;
+      this.bossMarks.innerHTML = view.marks.map((m) => `<i style="left:${m * 100}%"></i>`).join('');
+    }
   }
 
   /** Quality line on the HUD, the Settings buttons, and the no-WebGPU note. */
   setQuality(text: string, mode: string, webgpu: boolean): void {
     el('quality-text').textContent = text;
     el('webgpu-note').classList.toggle('hidden', webgpu);
-    document.querySelectorAll<HTMLButtonElement>('.quality-btn').forEach((btn) => {
+    document.querySelectorAll<HTMLButtonElement>('.quality-btn[data-quality]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.quality === mode);
     });
   }
@@ -92,9 +172,14 @@ export class HUD {
     this.aimHint.style.display = !locked ? 'block' : 'none';
   }
 
-  setReticle(x: number, y: number, visible: boolean): void {
+  setReticle(x: number, y: number, visible: boolean, label = ''): void {
     this.reticle.style.display = visible ? 'block' : 'none';
-    if (visible) this.reticle.style.transform = `translate(${x - 36}px, ${y - 36}px)`;
+    this.lockLabel.style.display = visible && label ? 'block' : 'none';
+    if (visible) {
+      this.reticle.style.transform = `translate(${x - 36}px, ${y - 36}px)`;
+      this.lockLabel.textContent = label;
+      this.lockLabel.style.transform = `translate(${x + 40}px, ${y - 8}px)`;
+    }
   }
 
   showBanner(text: string, ms = 2500): void {
@@ -104,6 +189,7 @@ export class HUD {
     this.bannerTimer = setTimeout(() => this.banner.classList.add('hidden'), ms);
   }
 
+  /** Radio callout line. */
   showTaunt(text: string, ms = 3000): void {
     this.taunt.textContent = `"${text}"`;
     this.taunt.classList.remove('hidden');
@@ -111,7 +197,8 @@ export class HUD {
     this.tauntTimer = setTimeout(() => this.taunt.classList.add('hidden'), ms);
   }
 
-  showWarning(ms = 3500): void {
+  showWarning(text = 'WARNING', ms = 3500): void {
+    this.warningText.textContent = text;
     this.warningBorder.classList.remove('hidden');
     this.warningText.classList.remove('hidden');
     if (this.warnTimer) clearTimeout(this.warnTimer);
@@ -121,7 +208,13 @@ export class HUD {
     }, ms);
   }
 
+  clearTransient(): void {
+    for (const t of [this.bannerTimer, this.tauntTimer, this.warnTimer]) if (t) clearTimeout(t);
+    for (const e of [this.banner, this.taunt, this.warningBorder, this.warningText]) e.classList.add('hidden');
+  }
+
   flashDamage(): void {
+    this.damageFlash.style.transition = 'none';
     this.damageFlash.style.opacity = '1';
     requestAnimationFrame(() => {
       this.damageFlash.style.transition = 'opacity 0.4s ease-out';

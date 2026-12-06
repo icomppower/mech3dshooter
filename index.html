@@ -11,32 +11,42 @@
     <!-- In-game HUD -->
     <div id="hud" class="hidden">
       <div id="hud-topleft">
-        <div class="bar-label">ARMOR</div>
-        <div class="bar"><div id="hp-fill" class="fill hp-green"></div></div>
-        <div class="bar-label">SHIELD</div>
-        <div class="bar small"><div id="shield-fill" class="fill shield"></div></div>
-      </div>
-      <div id="hud-topright">
-        <div class="bar-label right">HEAT</div>
-        <div class="bar"><div id="heat-fill" class="fill heat-blue"></div></div>
-        <div class="bar-label right">BOOST</div>
-        <div class="bar small"><div id="boost-fill" class="fill boost"></div></div>
+        <div id="hud-id">
+          <div id="portrait">
+            <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+              <path d="M10 40 L12 18 L24 8 L36 18 L38 40 Z" fill="#1b2633" stroke="#c9c4b6" stroke-width="2" />
+              <rect x="14" y="21" width="20" height="5" fill="#2de0c0" />
+              <path d="M24 8 L24 2 L30 12" fill="none" stroke="#e85c14" stroke-width="2.5" />
+            </svg>
+          </div>
+          <div id="vitals">
+            <div id="pilot-name">KESTREL</div>
+            <div class="bar hp"><div id="hp-fill" class="fill hp-green"></div><div id="shield-fill"></div></div>
+            <div class="bar thin"><div id="boost-fill" class="fill boost"></div></div>
+            <div class="bar thin"><div id="heat-fill" class="fill heat-blue"></div></div>
+            <div id="dash-pips"></div>
+          </div>
+        </div>
+        <div id="slots"></div>
       </div>
       <div id="hud-topcenter">
-        <div id="wave-text">WAVE 1/5</div>
-        <div id="enemy-text">ENEMIES: 0</div>
+        <div id="wave-text"></div>
+        <div id="enemy-text"></div>
       </div>
-      <div id="hud-bottom">
-        <span id="weapon-name">BEAM RIFLE</span>
-        <span id="weapon-info">HEAT +20</span>
+      <div id="boss-bar" class="hidden">
+        <div id="boss-name">TYPHON</div>
+        <div class="bar boss"><div id="boss-fill"></div><div id="boss-marks"></div></div>
+        <div id="boss-status"></div>
       </div>
+      <div id="status-text"></div>
       <svg id="reticle" width="72" height="72" viewBox="0 0 72 72">
         <circle cx="36" cy="36" r="26" fill="none" stroke="#44ff77" stroke-width="2" stroke-dasharray="12 6" />
         <circle cx="36" cy="36" r="3" fill="#44ff77" />
       </svg>
+      <div id="lock-label"></div>
       <div id="overheat-overlay" class="hidden">OVERHEAT</div>
       <div id="warning-border" class="hidden"></div>
-      <div id="warning-text" class="hidden">WARNING: CHAR DETECTED</div>
+      <div id="warning-text" class="hidden">WARNING</div>
       <div id="damage-flash"></div>
       <div id="banner" class="hidden"></div>
       <div id="taunt" class="hidden"></div>
@@ -47,23 +57,42 @@
       <div id="crosshair" style="display:none"></div>
       <div id="aim-hint" style="display:none">CLICK SCREEN TO AIM &amp; SHOOT</div>
     </div>
+    <div id="damage-numbers"></div>
+    <div id="screen-flash"></div>
 
     <!-- Screens -->
     <div id="screen-title" class="screen">
       <h1>GUNDAM ARENA</h1>
-      <p class="subtitle">FEDERATION vs. ZEON &mdash; ONE YEAR WAR</p>
+      <p class="subtitle">MOBILE ARMOR HUNT</p>
       <button id="btn-start" class="big-btn">SORTIE</button>
       <div class="controls-grid">
-        <span class="ctrl-key">LEFT CLICK</span><span class="ctrl-fire">Beam Rifle (SHOOT)</span>
-        <span class="ctrl-key">RIGHT CLICK</span><span class="ctrl-desc">Beam Saber</span>
+        <span class="ctrl-key">LMB</span><span class="ctrl-fire">Beam rifle</span>
+        <span class="ctrl-key">RMB</span><span class="ctrl-desc">Beam saber (3-hit combo)</span>
+        <span class="ctrl-key">Q</span><span class="ctrl-desc">Bazooka</span>
+        <span class="ctrl-key">1 &ndash; 5</span><span class="ctrl-desc">Specials</span>
         <span class="ctrl-key">W A S D</span><span class="ctrl-desc">Move</span>
-        <span class="ctrl-key">MOUSE</span><span class="ctrl-desc">Aim camera</span>
-        <span class="ctrl-key">SPACE</span><span class="ctrl-desc">Boost dash</span>
-        <span class="ctrl-key">SHIFT</span><span class="ctrl-desc">Run</span>
+        <span class="ctrl-key">SHIFT</span><span class="ctrl-desc">Boost walk</span>
+        <span class="ctrl-key">SPACE</span><span class="ctrl-desc">Quick dash &middot; hold: boost-jump</span>
         <span class="ctrl-key">E</span><span class="ctrl-desc">Lock-on</span>
-        <span class="ctrl-key">Q</span><span class="ctrl-desc">Swap weapon</span>
         <span class="ctrl-key">R</span><span class="ctrl-desc">Vent heat</span>
-        <span class="ctrl-key">ESC</span><span class="ctrl-desc">Pause</span>
+        <span class="ctrl-key">TAB</span><span class="ctrl-desc">Loadout</span>
+      </div>
+    </div>
+
+    <div id="screen-hangar" class="screen hidden">
+      <h2>HANGAR BRIEFING</h2>
+      <div id="boss-cards" class="arena-cards"></div>
+      <div id="difficulty-row" class="quality-row">
+        <button class="diff-btn" data-difficulty="easy">EASY</button>
+        <button class="diff-btn" data-difficulty="normal">NORMAL</button>
+        <button class="diff-btn" data-difficulty="hard">HARD</button>
+      </div>
+      <p id="best-time" class="subtitle"></p>
+      <button id="btn-launch" class="big-btn">LAUNCH</button>
+      <div class="quality-row">
+        <button id="btn-training" class="quality-btn">TRAINING (WAVES)</button>
+        <button id="btn-hangar-loadout" class="quality-btn">LOADOUT</button>
+        <button id="btn-hangar-back" class="quality-btn">BACK</button>
       </div>
     </div>
 
@@ -76,7 +105,7 @@
     <div id="screen-pause" class="screen hidden">
       <h2>PAUSED</h2>
       <button id="btn-resume" class="big-btn">RESUME</button>
-      <button id="btn-quit" class="big-btn secondary">QUIT TO TITLE</button>
+      <button id="btn-quit" class="big-btn secondary">QUIT TO HANGAR</button>
       <div id="settings">
         <div class="settings-label">SETTINGS &middot; QUALITY</div>
         <div class="quality-row">
@@ -87,21 +116,40 @@
           <button class="quality-btn" data-quality="high">HIGH</button>
         </div>
       </div>
-      <div class="help" style="margin-top:8px">
-        LEFT CLICK shoot &nbsp;&middot;&nbsp; RIGHT CLICK saber &nbsp;&middot;&nbsp; SPACE boost &nbsp;&middot;&nbsp; E lock-on &nbsp;&middot;&nbsp; Q swap &nbsp;&middot;&nbsp; R vent
+      <button id="btn-pause-loadout" class="quality-btn">LOADOUT &amp; CONTROLS</button>
+    </div>
+
+    <div id="screen-loadout" class="screen hidden">
+      <h2>LOADOUT</h2>
+      <p class="subtitle">Click two slots to swap their specials. Click a control, then press a key or mouse button.</p>
+      <div id="loadout-slots" class="arena-cards"></div>
+      <div id="loadout-keys"></div>
+      <div class="quality-row">
+        <button id="btn-loadout-reset" class="quality-btn">RESET TO DEFAULTS</button>
+        <button id="btn-loadout-close" class="quality-btn active">DONE</button>
       </div>
+    </div>
+
+    <div id="screen-result" class="screen hidden">
+      <h2 id="result-title" class="victory">TARGET DESTROYED</h2>
+      <div id="result-grade"></div>
+      <div id="result-stats"></div>
+      <button id="btn-result-hangar" class="big-btn">HANGAR</button>
+      <button id="btn-result-retry" class="big-btn secondary">RETRY</button>
     </div>
 
     <div id="screen-gameover" class="screen hidden">
       <h2 class="danger">UNIT DESTROYED</h2>
       <p id="gameover-text" class="subtitle"></p>
       <button id="btn-again-lose" class="big-btn">PLAY AGAIN</button>
+      <button id="btn-lose-hangar" class="big-btn secondary">HANGAR</button>
     </div>
 
     <div id="screen-victory" class="screen hidden">
       <h2 class="victory">MISSION COMPLETE</h2>
       <p id="score-text" class="subtitle"></p>
       <button id="btn-again-win" class="big-btn">PLAY AGAIN</button>
+      <button id="btn-win-hangar" class="big-btn secondary">HANGAR</button>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

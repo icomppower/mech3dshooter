@@ -23,8 +23,11 @@ export class SceneManager {
   groundHeight: ((x: number, z: number) => number) | null = null;
   /** When set (debug / trailer use), the chase camera is not applied. */
   freeCamera = false;
+  /** 0..1 camera shake for this frame (set by the game loop). */
+  shake = 0;
 
   private camPos = new THREE.Vector3(0, 6, CAM_DIST);
+  private zoom = 1;
   private lookPoint = new THREE.Vector3();
 
   /** WebGPURenderer needs an async init; it falls back to WebGL2 by itself. */
@@ -90,7 +93,8 @@ export class SceneManager {
   }
 
   /** Chase camera with lag; soft-lock framing keeps player and target in view. */
-  updateCamera(playerPos: THREE.Vector3, lockPos: THREE.Vector3 | null, dx: number, dy: number, dt: number): void {
+  updateCamera(playerPos: THREE.Vector3, lockPos: THREE.Vector3 | null, dx: number, dy: number, dt: number, zoom = 1): void {
+    this.zoom += (zoom - this.zoom) * (1 - Math.exp(-2.5 * dt));
     this.camYaw -= dx * 0.0032;
     this.camPitch = Math.max(-0.15, Math.min(1.1, this.camPitch + dy * 0.0028));
 
@@ -106,7 +110,7 @@ export class SceneManager {
       Math.sin(this.camYaw) * cp,
       Math.sin(this.camPitch),
       Math.cos(this.camYaw) * cp,
-    ).multiplyScalar(CAM_DIST);
+    ).multiplyScalar(CAM_DIST * this.zoom);
 
     const desired = playerPos.clone().add(offset).add(new THREE.Vector3(0, CAM_TARGET_HEIGHT * 0.5, 0));
     // slight lag for weight feel
@@ -119,8 +123,16 @@ export class SceneManager {
 
     this.lookPoint.copy(playerPos).add(new THREE.Vector3(0, CAM_TARGET_HEIGHT, 0));
     if (lockPos) {
-      // bias the look point toward the target to frame both suits
-      this.lookPoint.lerp(lockPos, 0.28);
+      // bias the look point toward the target to keep it in frame; big,
+      // distant targets (a boss) pull harder than a suit at arm's length
+      const d = this.lookPoint.distanceTo(lockPos);
+      this.lookPoint.lerp(lockPos, Math.min(0.5, 0.28 + d * 0.002));
+    }
+    if (this.shake > 0) {
+      const k = this.shake * this.shake * 0.9;
+      this.camera.position.x += (Math.random() - 0.5) * k;
+      this.camera.position.y += (Math.random() - 0.5) * k;
+      this.camera.position.z += (Math.random() - 0.5) * k;
     }
     this.camera.lookAt(this.lookPoint);
   }

@@ -38,7 +38,19 @@ export const Projectile = defineComponent({
   life: Types.f32,
   splash: Types.f32, // 0 = no splash
   fromPlayer: Types.ui8,
+  dtype: Types.ui8, // DamageType
+  target: Types.i32, // homing target eid, -1 = none
+  turn: Types.f32, // homing turn rate, rad/s
 });
+
+/** Anything the player can lock on to and hit: enemies and boss parts. */
+export const Hittable = defineComponent({
+  radius: Types.f32,
+  yOff: Types.f32, // aim point above Transform.y
+});
+
+export const DamageType = { Beam: 0, Explosive: 1, Saber: 2 } as const;
+export type DamageTypeId = (typeof DamageType)[keyof typeof DamageType];
 
 export const EnemyKind = { Zaku: 0, Dom: 1, Gelgoog: 2, Char: 3 } as const;
 export type EnemyKindId = (typeof EnemyKind)[keyof typeof EnemyKind];

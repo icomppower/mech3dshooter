@@ -491,6 +491,10 @@ export function buildDesertArena(scene: THREE.Scene, phys: PhysWorld): ArenaInfo
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
+  // cool sky bounce from behind the sunset view, so backlit suits still read
+  const fill = new THREE.DirectionalLight(0x8fa4e8, 0.9);
+  fill.position.set(-SUN_DIR.x, 0.55, -SUN_DIR.z);
+  scene.add(fill);
 
   const sky = buildSky();
   const terrain = buildTerrain();
