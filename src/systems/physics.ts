@@ -12,10 +12,10 @@ export function physicsSystem(g: Game, dt: number): void {
     const body = g.bodies.get(eid);
     if (!body) continue;
     const lv = body.linvel();
-    // Velocity.y is an optional override (player hover / level air dash);
-    // NaN or 0-by-default-for-enemies means gravity owns the vertical axis
+    // Velocity.y is an optional override (player hover / level air dash,
+    // flying drones); NaN means gravity owns the vertical axis
     const vy = Velocity.y[eid];
-    const y = eid === g.player.eid && !Number.isNaN(vy) ? lv.y + (vy - lv.y) * Math.min(1, dt * 9) : lv.y;
+    const y = !Number.isNaN(vy) ? lv.y + (vy - lv.y) * Math.min(1, dt * 9) : lv.y;
     body.setLinvel({ x: Velocity.x[eid], y, z: Velocity.z[eid] }, true);
   }
   g.phys.timestep = Math.min(dt, 1 / 30);

@@ -9,6 +9,8 @@ export class Input {
   onLockLost: (() => void) | null = null;
   /** While true, bound actions read as idle (trailer camera owns the keys). */
   suppressed = false;
+  /** Debug/autopilot: behave as if the pointer were locked. */
+  forceLocked = false;
   /** When set, the next key/button goes here instead of the game (rebinding). */
   private capture: ((code: string) => void) | null = null;
 
@@ -71,7 +73,17 @@ export class Input {
   }
 
   get locked(): boolean {
-    return document.pointerLockElement === this.el;
+    return this.forceLocked || document.pointerLockElement === this.el;
+  }
+
+  /** Debug/autopilot: synthesize a key or mouse-button state. */
+  inject(code: string, down: boolean): void {
+    if (down) {
+      if (!this.keys.has(code)) this.pressedThisFrame.add(code);
+      this.keys.add(code);
+    } else {
+      this.keys.delete(code);
+    }
   }
 
   isDown(code: string): boolean {

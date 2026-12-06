@@ -4,15 +4,15 @@
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { addComponent, addEntity, createWorld, defineQuery } from 'bitecs';
-import { AIState, Enemy, EnemyKind, Health, Hittable, PlayerTag, Transform, Velocity, type EnemyKindId } from '../components';
-import { CONST, enemyStats } from './constants';
+import { Enemy, EnemyKind, Health, PlayerTag, Transform, Velocity, type EnemyKindId } from '../components';
+import { CONST } from './constants';
 import { ARENA_GRAVITY, buildDesertArena } from '../arena/DesertArena';
 import { Quality, type QualityMode } from '../render/quality';
 import { Fx } from '../render/Fx';
 import { BOSSES } from '../boss';
 import { SuitRig } from '../player/SuitRig';
 import type { SceneManager } from './SceneManager';
-import { createEnemyMesh } from './MeshFactory';
+import { makeBody, spawnEnemy } from './spawn';
 import { rollUpgrades } from './upgrades';
 import { Input } from '../systems/input';
 import { Bindings, SPECIALS, keyLabel } from '../systems/bindings';
@@ -21,10 +21,11 @@ import { renderHangar, renderLoadout, showResult } from '../ui/Menus';
 import { SFX } from '../audio/sfx';
 import { Vfx, renderSystem, spawnExplosion } from '../systems/render';
 import { movementSystem } from '../systems/movement';
-import { aimPoint, combatSystem } from '../systems/combat';
+import { aimPoint, combatSystem, dealDamage } from '../systems/combat';
 import { resetSpecials, specialCooldown, specialReady } from '../systems/specials';
 import { aiSystem } from '../systems/ai';
 import { physicsSystem } from '../systems/physics';
+import { Bot } from '../debug/bot';
 import type { DifficultyId, Game, GameState, Mode, PlayerState, Upgrades } from './types';
 
 const WAVES: EnemyKindId[][] = [
@@ -84,13 +85,6 @@ function freshUpgrades(): Upgrades {
   return { rifleDmg: 1, speed: 1, boostMax: 1, lockRange: 1, burst: false };
 }
 
-function castShadows(root: THREE.Object3D): void {
-  root.traverse((o) => {
-    o.castShadow = true;
-    o.receiveShadow = true;
-  });
-}
-
 export class GameLoop {
   private g: Game;
   private lastTime = 0;
@@ -106,6 +100,9 @@ export class GameLoop {
   private slowMo = false;
   private flyYaw = 0;
   private flyPitch = 0;
+  // debug: autopilot and fast-forward
+  private bot: Bot | null = null;
+  private simSpeed = 1;
 
   constructor(scene: SceneManager) {
     const quality = new Quality();
@@ -335,14 +332,6 @@ export class GameLoop {
     }
   }
 
-  private makeBody(x: number, y: number, z: number, halfH: number, r: number): RAPIER.RigidBody {
-    const body = this.g.phys.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).lockRotations().setLinearDamping(0.3),
-    );
-    this.g.phys.createCollider(RAPIER.ColliderDesc.capsule(halfH, r), body);
-    return body;
-  }
-
   private createPlayer(): void {
     const g = this.g;
     const spawn = g.arena!.playerSpawn;
@@ -361,41 +350,9 @@ export class GameLoop {
     g.rig = new SuitRig();
     g.scene.scene.add(g.rig.root);
     g.meshes.set(eid, g.rig.root);
-    g.bodies.set(eid, this.makeBody(spawn.x, spawn.y, spawn.z, 1.0, 0.8));
+    g.bodies.set(eid, makeBody(g, spawn.x, spawn.y, spawn.z, 1.0, 0.8));
     g.player.eid = eid;
     g.scene.snapCamera(spawn);
-  }
-
-  private spawnEnemy(kind: EnemyKindId, pos: THREE.Vector3): void {
-    const g = this.g;
-    const s = enemyStats(kind);
-    const eid = addEntity(g.world);
-    addComponent(g.world, Transform, eid);
-    addComponent(g.world, Velocity, eid);
-    addComponent(g.world, Health, eid);
-    addComponent(g.world, Enemy, eid);
-    addComponent(g.world, Hittable, eid);
-    const big = kind === EnemyKind.Char;
-    Hittable.radius[eid] = big ? 2.1 : 1.7;
-    Hittable.yOff[eid] = 0.6;
-    Transform.x[eid] = pos.x;
-    Transform.y[eid] = pos.y;
-    Transform.z[eid] = pos.z;
-    Transform.rotY[eid] = Math.atan2(-pos.x, -pos.z);
-    Health.hp[eid] = s.hp;
-    Health.max[eid] = s.hp;
-    Enemy.kind[eid] = kind;
-    Enemy.state[eid] = AIState.Patrol;
-    Enemy.stateTime[eid] = 0;
-    Enemy.cooldown[eid] = 1 + Math.random();
-    Enemy.targetX[eid] = pos.x;
-    Enemy.targetZ[eid] = pos.z;
-    Enemy.strafeDir[eid] = Math.random() < 0.5 ? -1 : 1;
-    const mesh = createEnemyMesh(kind);
-    castShadows(mesh);
-    g.scene.scene.add(mesh);
-    g.meshes.set(eid, mesh);
-    g.bodies.set(eid, this.makeBody(pos.x, pos.y, pos.z, big ? 1.1 : 1.0, big ? 0.95 : 0.85));
   }
 
   private nextWave(): void {
@@ -407,7 +364,7 @@ export class GameLoop {
       const p = points[i % points.length];
       const x = p.x + (Math.random() - 0.5) * 4;
       const z = p.z + (Math.random() - 0.5) * 4;
-      this.spawnEnemy(kind, new THREE.Vector3(x, g.arena!.groundHeight(x, z) + 2.2, z));
+      spawnEnemy(g, kind, new THREE.Vector3(x, g.arena!.groundHeight(x, z) + 2.2, z));
     });
     if (g.wave === 5) {
       g.hud.showWarning('WARNING: ACE DETECTED');
@@ -603,7 +560,13 @@ export class GameLoop {
       } else if (g.fx.hitStopFrames > 0) {
         g.fx.hitStopFrames -= 1; // frozen frame: sells the saber hit
       } else {
-        this.stepSim(dt);
+        // debug fast-forward runs several fixed steps per frame
+        const steps = this.simSpeed > 1 ? this.simSpeed : 1;
+        for (let i = 0; i < steps && (g.state === 'playing' || g.state === 'cleared'); i++) {
+          this.bot?.update(this.simSpeed > 1 ? 1 / 60 : dt);
+          this.stepSim(this.simSpeed > 1 ? 1 / 60 : dt);
+          if (i < steps - 1) g.input.endFrame();
+        }
       }
     }
     g.fx.update(frameDt);
@@ -673,7 +636,7 @@ export class GameLoop {
     });
     if (lockPos) {
       const s = g.scene.worldToScreen(lockPos);
-      g.hud.setReticle(s.x, s.y, !s.behind);
+      g.hud.setReticle(s.x, s.y, !s.behind, g.boss ? g.boss.label(P.lock) : '');
     } else {
       g.hud.setReticle(0, 0, false);
     }
@@ -700,6 +663,7 @@ export class GameLoop {
     requestAnimationFrame(tick);
     (window as unknown as Record<string, unknown>).__dbg = {
       game: g,
+      comp: Transform,
       state: () => {
         const info = g.scene.renderer.info;
         const eid = g.player.eid;
@@ -707,6 +671,7 @@ export class GameLoop {
         return {
           state: g.state,
           mode: g.mode,
+          difficulty: g.difficulty,
           elapsed: g.elapsed,
           backend: g.scene.isWebGPU ? 'webgpu' : 'webgl2',
           tier: g.quality.tier.name,
@@ -804,6 +769,26 @@ export class GameLoop {
       set: (patch: Partial<PlayerState>) => Object.assign(g.player, patch),
       setHp: (hp: number) => {
         Health.hp[g.player.eid] = hp;
+      },
+      /** Player damage straight onto a boss part, e.g. hitPart('knee', 0, 500, 1). */
+      hitPart: (kind: string, index: number, dmg: number, dtype = 1) => {
+        const parts = (g.boss?.debug().parts ?? []) as { eid: number; kind: string; index: number }[];
+        const part = parts.find((p) => p.kind === kind && p.index === index);
+        return part ? dealDamage(g, part.eid, dmg, dtype as 0 | 1 | 2, aimPoint(part.eid)) : -1;
+      },
+      /** Set boss HP as a fraction (to jump to a phase). */
+      bossHp: (frac: number) => {
+        if (g.boss) (g.boss as unknown as { hp: number }).hp = g.boss.hpMax * frac;
+      },
+      /** Autopilot (balance oracle). `skill` 0..1 scales its dodging. */
+      bot: (on: boolean, skill = 0.7) => {
+        this.bot = on ? new Bot(g, skill) : null;
+        g.input.forceLocked = on;
+        if (!on) g.input.clear();
+      },
+      /** Fast-forward: N fixed 1/60 s steps per rendered frame. */
+      speed: (n: number) => {
+        this.simSpeed = Math.max(1, Math.floor(n));
       },
       start: (mode: Mode, difficulty?: DifficultyId) => {
         if (difficulty) this.difficultyId = difficulty;

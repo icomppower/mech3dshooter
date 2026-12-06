@@ -100,12 +100,26 @@ function fireMegaBeam(g: Game): void {
   const toi = staticHit(g, muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, M.range);
   const len = toi >= 0 ? toi : M.range;
   const end = muzzle.clone().addScaledVector(dir, len);
+  // every enemy in the beam is hit; a boss takes it once, on the locked part
+  // if the beam crosses it, otherwise on the part nearest the beam's axis
+  let bossPart = -1;
+  let bossBest = Infinity;
   for (const e of hittables(g)) {
     const p = aimPoint(e);
     const reach = M.width + Hittable.radius[e];
-    if (segPointDistSq(muzzle.x, muzzle.y, muzzle.z, end.x, end.y, end.z, p.x, p.y, p.z) > reach * reach) continue;
-    dealDamage(g, e, M.damage, DamageType.Beam, p);
+    const dSq = segPointDistSq(muzzle.x, muzzle.y, muzzle.z, end.x, end.y, end.z, p.x, p.y, p.z);
+    if (dSq > reach * reach) continue;
+    if (g.boss?.owns(e)) {
+      const score = e === g.player.lock ? -1 : Math.sqrt(dSq) - Hittable.radius[e];
+      if (score < bossBest) {
+        bossBest = score;
+        bossPart = e;
+      }
+    } else {
+      dealDamage(g, e, M.damage, DamageType.Beam, p);
+    }
   }
+  if (bossPart >= 0) dealDamage(g, bossPart, M.damage, DamageType.Beam, aimPoint(bossPart));
   spawnBeamFlash(g, muzzle, end, M.width * 0.5);
   if (toi >= 0) {
     spawnExplosion(g, end, 2.2);

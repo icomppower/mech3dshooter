@@ -49,6 +49,8 @@ export interface BossLike {
   owns(eid: number): boolean;
   /** Apply damage to a part; returns what was actually dealt. */
   damagePart(eid: number, dmg: number, kind: DamageTypeId, pos: THREE.Vector3): number;
+  /** HUD name of a part, e.g. "CORE". */
+  label(eid: number): string;
   /** Ordered lock-on targets (weak points first). */
   lockTargets(): number[];
   update(dt: number): void;

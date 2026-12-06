@@ -58,7 +58,7 @@ export interface GameConstants {
     overload: { duration: number; gainPerDamage: number; speedMult: number; cooldown: number };
   };
   lockRange: number;
-  enemies: Record<'zaku' | 'dom' | 'gelgoog' | 'char', EnemyStats>;
+  enemies: Record<'zaku' | 'dom' | 'gelgoog' | 'char' | 'drone', EnemyStats>;
   boss: { typhon: TyphonStats };
 }
 
@@ -72,6 +72,30 @@ export interface DifficultyStats {
 }
 
 export interface TyphonStats {
+  hp: number;
+  /** Phase 2 (barrier) and phase 3 (exposed core) start at these HP fractions. */
+  phase2: number;
+  phase3: number;
+  walkSpeed: number;
+  /** Phase 3 speeds up toward this as HP runs out. */
+  walkSpeedMax: number;
+  turnRate: number;
+  /** Turn-rate multiplier while the barrier is up (gives you time to get behind it). */
+  barrierTurnMult: number;
+  /** Distance to the player it tries to hold. */
+  preferDist: number;
+  /** Damage multipliers by where the hit lands. */
+  mult: { hull: number; coreExposed: number; coreShelled: number; partToBoss: number; explosiveVsPlate: number };
+  turret: { hp: number; interval: number; intervalMin: number; burst: number; damage: number; speed: number; breakDamage: number };
+  knee: { hp: number; toKnockdown: number; knockdownTime: number };
+  generator: { hp: number; staggerTime: number };
+  sweep: {
+    interval: number; telegraph: number; duration: number; arcDeg: number; damage: number;
+    width: number; length: number; exposeTime: number; jumpHeight: number;
+  };
+  stomp: { interval: number; telegraph: number; damage: number; speed: number; range: number; safeHeight: number };
+  charged: { interval: number; telegraph: number; damage: number; deflectDamage: number };
+  drones: { count: number };
   difficulty: Record<'easy' | 'normal' | 'hard', DifficultyStats>;
 }
 
@@ -80,8 +104,8 @@ export const CONST: GameConstants = {
   player: {
     hp: 400,
     shield: 100,
-    shieldRegen: 8,
-    shieldDelay: 3,
+    shieldRegen: 6,
+    shieldDelay: 4.5,
     speed: 14,
     runMult: 1.7,
     boostMax: 100,
@@ -117,9 +141,26 @@ export const CONST: GameConstants = {
     dom: { hp: 90, speed: 12, detect: 55, melee: 20, meleeRange: 3, meleeInterval: 1.2, score: 100 },
     gelgoog: { hp: 80, speed: 8, detect: 70, retreat: 10, fireInterval: 2, damage: 15, projSpeed: 60, score: 100 },
     char: { hp: 360, speed: 9, detect: 999, prefer: 22, fireInterval: 1.2, damage: 30, projSpeed: 36, splash: 5, score: 500 },
+    drone: { hp: 70, speed: 11, detect: 999, prefer: 26, fireInterval: 2.2, damage: 7, projSpeed: 70, score: 50 },
   },
   boss: {
     typhon: {
+      hp: 45000,
+      phase2: 0.65,
+      phase3: 0.3,
+      walkSpeed: 3.4,
+      walkSpeedMax: 7.5,
+      turnRate: 0.4,
+      barrierTurnMult: 0.3,
+      preferDist: 62,
+      mult: { hull: 0.6, coreExposed: 2, coreShelled: 0.35, partToBoss: 0.5, explosiveVsPlate: 2 },
+      turret: { hp: 300, interval: 3.2, intervalMin: 1.7, burst: 3, damage: 26, speed: 80, breakDamage: 250 },
+      knee: { hp: 420, toKnockdown: 2, knockdownTime: 5 },
+      generator: { hp: 520, staggerTime: 3 },
+      sweep: { interval: 20, telegraph: 2, duration: 2.6, arcDeg: 100, damage: 130, width: 7, length: 250, exposeTime: 4, jumpHeight: 7 },
+      stomp: { interval: 9, telegraph: 1.2, damage: 85, speed: 38, range: 95, safeHeight: 2.6 },
+      charged: { interval: 25, telegraph: 3, damage: 240, deflectDamage: 1500 },
+      drones: { count: 6 },
       // Hard is the fight as designed
       difficulty: {
         easy: { bossDamage: 0.5, playerDamage: 1.4, telegraph: 1.4 },
@@ -130,7 +171,7 @@ export const CONST: GameConstants = {
   },
 };
 
-const KIND_KEYS = ['zaku', 'dom', 'gelgoog', 'char'] as const;
+const KIND_KEYS = ['zaku', 'dom', 'gelgoog', 'char', 'drone'] as const;
 
 export function enemyStats(kind: number): EnemyStats {
   return CONST.enemies[KIND_KEYS[kind]];

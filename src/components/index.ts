@@ -52,7 +52,7 @@ export const Hittable = defineComponent({
 export const DamageType = { Beam: 0, Explosive: 1, Saber: 2 } as const;
 export type DamageTypeId = (typeof DamageType)[keyof typeof DamageType];
 
-export const EnemyKind = { Zaku: 0, Dom: 1, Gelgoog: 2, Char: 3 } as const;
+export const EnemyKind = { Zaku: 0, Dom: 1, Gelgoog: 2, Char: 3, Drone: 4 } as const;
 export type EnemyKindId = (typeof EnemyKind)[keyof typeof EnemyKind];
 
 export const AIState = { Patrol: 0, Engage: 1, Attack: 2, Retreat: 3 } as const;

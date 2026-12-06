@@ -178,6 +178,21 @@ function createCharZaku(): THREE.Group {
   return g;
 }
 
+/** TYPHON's escort drone: a dark wedge with a red eye. */
+function createHunterDrone(): THREE.Group {
+  const g = new THREE.Group();
+  add(g, B(1.5, 0.5, 2.0), 0x2a2c33);
+  add(g, B(2.8, 0.14, 0.9), 0x3d3a34, 0, 0.1, -0.3);
+  add(g, B(0.2, 0.9, 0.9), 0x3d3a34, 0, 0.3, -0.6);
+  const eye = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a18).multiplyScalar(4) }),
+  );
+  eye.position.set(0, -0.05, 1.05);
+  g.add(eye);
+  return g;
+}
+
 export function createEnemyMesh(kind: EnemyKindId): THREE.Group {
   switch (kind) {
     case EnemyKind.Zaku:
@@ -188,6 +203,8 @@ export function createEnemyMesh(kind: EnemyKindId): THREE.Group {
       return createGelgoog();
     case EnemyKind.Char:
       return createCharZaku();
+    case EnemyKind.Drone:
+      return createHunterDrone();
   }
 }
 

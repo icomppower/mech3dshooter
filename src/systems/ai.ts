@@ -129,6 +129,24 @@ export function aiSystem(g: Game, dt: number): void {
           }
           break;
         }
+        case EnemyKind.Drone: {
+          // circle the player at altitude, peppering it with light beams
+          const prefer = s.prefer ?? 26;
+          if (Enemy.stateTime[eid] <= 0) {
+            Enemy.strafeDir[eid] = Math.random() < 0.5 ? -1 : 1;
+            Enemy.stateTime[eid] = 2 + Math.random() * 2;
+          }
+          const ring = Math.max(-1, Math.min(1, (dist - prefer) * 0.12));
+          vx = (-nz * Enemy.strafeDir[eid] * 0.8 + nx * ring) * s.speed;
+          vz = (nx * Enemy.strafeDir[eid] * 0.8 + nz * ring) * s.speed;
+          const ground = g.arena ? g.arena.groundHeight(ex, ez) : 0;
+          Velocity.y[eid] = (ground + 8 + Math.sin(g.elapsed * 1.7 + eid) * 1.5 - Transform.y[eid]) * 2.5;
+          if (Enemy.cooldown[eid] <= 0 && dist < 80) {
+            fireAtPlayer(g, eid, 'beam');
+            Enemy.cooldown[eid] = (s.fireInterval ?? 1.8) * (0.8 + Math.random() * 0.4);
+          }
+          break;
+        }
         case EnemyKind.Char: {
           const prefer = s.prefer ?? 22;
           if (Enemy.stateTime[eid] <= 0) {

@@ -135,9 +135,9 @@ export function damageEnemy(g: Game, eid: number, dmg: number): void {
  * Damage to the player. `blockable: false` ignores the raised shield (only a
  * perfect deflect, handled by the caller, stops those).
  */
-export function damagePlayer(g: Game, dmg: number, blockable = true): void {
+export function damagePlayer(g: Game, dmg: number, blockable = true, ignoreIframes = false): void {
   const P = g.player;
-  if (P.iframes > 0) return;
+  if (P.iframes > 0 && !ignoreIframes) return;
   let remaining = dmg * (g.mode === 'boss' ? g.difficulty.bossDamage : 1);
   if (blockable && P.shieldUp > 0) {
     remaining *= 1 - CONST.specials.shield.block;
@@ -196,15 +196,29 @@ function fireRifle(g: Game): void {
   g.sfx.play('rifle');
 }
 
-function explode(g: Game, pos: THREE.Vector3, splash: number, dmg: number, fromPlayer: boolean, size = 1.3): void {
+function explode(g: Game, pos: THREE.Vector3, splash: number, dmg: number, fromPlayer: boolean, size = 1.3, direct = -1): void {
   spawnExplosion(g, pos, size);
   g.sfx.play('explosion', 0.6);
   g.fx.impact(pos, 'blast', size);
   if (fromPlayer) {
+    // a boss is one target: the blast hurts only the part it landed closest to
+    let bossPart = -1;
+    let bossDist = splash;
     for (const e of hittables(g)) {
       const d = aimPoint(e).distanceTo(pos) - Hittable.radius[e];
-      if (d <= splash) dealDamage(g, e, dmg, DamageType.Explosive, aimPoint(e));
+      if (d > splash) continue;
+      if (g.boss?.owns(e)) {
+        // the part that was hit directly wins; otherwise the closest one
+        const score = e === direct ? -1 : d;
+        if (score < bossDist) {
+          bossDist = score;
+          bossPart = e;
+        }
+      } else {
+        dealDamage(g, e, dmg, DamageType.Explosive, aimPoint(e));
+      }
     }
+    if (bossPart >= 0) dealDamage(g, bossPart, dmg, DamageType.Explosive, pos.clone());
   } else {
     const p = g.player.eid;
     if (Math.hypot(Transform.x[p] - pos.x, Transform.y[p] - pos.y, Transform.z[p] - pos.z) <= splash + 1) damagePlayer(g, dmg);
@@ -434,7 +448,7 @@ export function combatSystem(g: Game, dt: number): void {
         hitPos.set(ox - tx, oy - ty, oz - tz).normalize().multiplyScalar(radius).add(new THREE.Vector3(tx, ty, tz));
         spawnHitSpark(g, hitPos);
         g.sfx.play('hit', 0.5);
-        if (splash > 0) explode(g, hitPos.clone(), splash, dmg, true, 1.4);
+        if (splash > 0) explode(g, hitPos.clone(), splash, dmg, true, 1.4, target);
         else dealDamage(g, target, dmg, dtype, hitPos.clone());
         break;
       }
