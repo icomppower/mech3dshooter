@@ -14,7 +14,7 @@ import { DamageType, EnemyKind, Hittable, Transform, Velocity, type DamageTypeId
 import { CONST } from '../game/constants';
 import { spawnEnemy } from '../game/spawn';
 import { clearance } from '../systems/movement';
-import { damagePlayer, spawnProjectile, staticHit } from '../systems/combat';
+import { damagePlayer, lastStaticHandle, spawnProjectile, staticHit } from '../systems/combat';
 import { spawnBeamFlash, spawnExplosion, spawnHitSpark } from '../systems/render';
 import type { BossLike, Game } from '../game/types';
 
@@ -731,6 +731,7 @@ export class Typhon implements BossLike {
     along.divideScalar(full);
     const toi = staticHit(g, g0.x, g0.y + 1.5, g0.z, along.x, along.y, along.z, full);
     const len = toi >= 0 ? toi : full;
+    const blocker = toi >= 0 ? lastStaticHandle() : -1;
     const end = g0.clone().addScaledVector(along, len);
 
     // visual: emitter -> ground, then along the ground
@@ -753,12 +754,16 @@ export class Typhon implements BossLike {
     // scorch the ground along the blade
     this.scorchTimer -= dt;
     if (this.scorchTimer <= 0) {
-      this.scorchTimer = 0.035;
+      this.scorchTimer = 0.05;
       const d = NEAR + Math.random() * len;
       const p = new THREE.Vector3(this.pos.x + dx * d, 0, this.pos.z + dz * d);
       p.y = g.arena!.groundHeight(p.x, p.z);
-      g.fx.impact(p, 'megabeam', 1.3);
-      if (toi >= 0) g.fx.impact(end, 'megabeam', 1.6);
+      g.fx.impact(p, 'megabeam', 1.3, 0);
+      // the ruin that stops the blade takes the punishment: it survives one pass, not two
+      if (blocker >= 0) {
+        g.fx.impact(end, 'megabeam', 1.6, 0);
+        g.arena?.damageRuinCollider(blocker, 55, g0);
+      }
     }
 
     // player: caught if inside the blade, on the ground side of a jump, not dashing through
@@ -785,6 +790,7 @@ export class Typhon implements BossLike {
     dir.divideScalar(dist);
     const toi = staticHit(g, from.x, from.y, from.z, dir.x, dir.y, dir.z, dist);
     const covered = toi >= 0 && toi < dist - 2;
+    const blocker = covered ? lastStaticHandle() : -1;
     const end = covered ? from.clone().addScaledVector(dir, toi) : to;
     spawnBeamFlash(g, from, end, 4.5, 0xff5a2a, 0.9);
     spawnExplosion(g, end, covered ? 4 : 2.5);
@@ -793,8 +799,10 @@ export class Typhon implements BossLike {
     g.scene.postfx.kick(1.6);
     g.sfx.stop('bossCharge');
     g.sfx.play('megabeam');
-    g.fx.impact(end, 'megabeam', 4);
+    g.fx.impact(end, 'megabeam', 4, 0);
     if (covered) {
+      // whatever you hid behind does not survive it
+      g.arena?.damageRuinCollider(blocker, 99999, from);
       g.hud.showTaunt('The ruins took it!', 2000);
     } else if (g.player.shieldPerfect > 0) {
       // perfect deflect: the shot goes straight back into the core

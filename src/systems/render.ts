@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { defineQuery, hasComponent } from 'bitecs';
 import { Projectile, Transform } from '../components';
-import { createExplosionMesh, createSaberArcMesh, makeGhost } from '../game/MeshFactory';
+import { createSaberArcMesh, makeGhost } from '../game/MeshFactory';
 import type { Game } from '../game/types';
 
 const transformQuery = defineQuery([Transform]);
@@ -59,14 +59,100 @@ function setOpacity(obj: THREE.Object3D, opacity: number): void {
   });
 }
 
+const blobGeo = new THREE.IcosahedronGeometry(1, 1);
+const ringGeo = new THREE.TorusGeometry(1, 0.06, 5, 40).rotateX(Math.PI / 2);
+const bitGeo = new THREE.BoxGeometry(1, 1, 1);
+const bitMat = new THREE.MeshStandardMaterial({ color: 0x1c1a19, roughness: 0.9 });
+const HOT = new THREE.Color(7, 4.2, 1.6);
+const WARM = new THREE.Color(3.2, 0.9, 0.18);
+const DARK = new THREE.Color(0.25, 0.06, 0.03);
+
+/** Layered blast: flash, fireball, shock ring, debris and a puff of smoke. */
 export function spawnExplosion(g: Game, pos: THREE.Vector3, scale = 1): void {
-  const mesh = createExplosionMesh();
-  mesh.position.copy(pos);
   g.arena?.blast(pos, scale);
   g.scene.postfx.kick(scale * 0.7);
-  g.vfx.add(mesh, 0.5, (obj, t) => {
-    obj.scale.setScalar(0.4 + t * 4.2 * scale);
-    setOpacity(obj, 0.95 * (1 - t));
+  g.fx.shake(Math.min(0.5, scale * 0.07));
+  const group = new THREE.Group();
+  group.position.copy(pos);
+  const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
+
+  const flashMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 7, 4), ...additive });
+  const flash = new THREE.Mesh(blobGeo, flashMat);
+  group.add(flash);
+
+  const fireMat = new THREE.MeshBasicMaterial({ color: HOT.clone(), ...additive });
+  const fire: { mesh: THREE.Mesh; dir: THREE.Vector3; size: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    const mesh = new THREE.Mesh(blobGeo, fireMat);
+    const dir = new THREE.Vector3().randomDirection();
+    dir.y = Math.abs(dir.y) * 0.8;
+    mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+    fire.push({ mesh, dir, size: 0.7 + Math.random() * 0.6 });
+    group.add(mesh);
+  }
+
+  const smokeMat = new THREE.MeshBasicMaterial({ color: 0x1a1718, transparent: true, depthWrite: false, opacity: 0 });
+  const smoke: { mesh: THREE.Mesh; dir: THREE.Vector3; size: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const mesh = new THREE.Mesh(blobGeo, smokeMat);
+    const dir = new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.8 + Math.random(), (Math.random() - 0.5) * 1.4);
+    mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+    smoke.push({ mesh, dir, size: 0.8 + Math.random() * 0.7 });
+    group.add(mesh);
+  }
+
+  const ground = g.arena ? g.arena.groundHeight(pos.x, pos.z) : 0;
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.8, 0.7), ...additive });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.visible = pos.y - ground < 4;
+  ring.position.y = ground - pos.y + 0.4;
+  group.add(ring);
+
+  const bits: { mesh: THREE.Mesh; v: THREE.Vector3 }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const mesh = new THREE.Mesh(bitGeo, bitMat);
+    mesh.scale.setScalar((0.1 + Math.random() * 0.22) * Math.sqrt(scale));
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(6 + Math.random() * 9 * Math.sqrt(scale));
+    v.y = Math.abs(v.y) + 4;
+    bits.push({ mesh, v });
+    group.add(mesh);
+  }
+
+  const life = 1.5;
+  g.vfx.add(group, life, (_obj, t, dt) => {
+    const time = t * life;
+    // flash: gone in a tenth of a second
+    const f = Math.min(1, time / 0.12);
+    flash.scale.setScalar(scale * (0.7 + f * 1.9));
+    flashMat.opacity = 1 - f;
+    flash.visible = f < 1;
+    // fireball: swells, cools from white-hot to dull red
+    const k = Math.min(1, time / 0.55);
+    const grow = 1 - (1 - k) * (1 - k);
+    fireMat.color.copy(HOT).lerp(WARM, Math.min(1, k * 1.8)).lerp(DARK, Math.max(0, k * 2 - 1));
+    fireMat.opacity = 1 - k * k;
+    for (const b of fire) {
+      b.mesh.visible = k < 1;
+      b.mesh.position.copy(b.dir).multiplyScalar(scale * 0.9 * grow);
+      b.mesh.scale.setScalar(scale * b.size * (0.5 + grow * 0.95));
+    }
+    // smoke: rises out of the fireball and thins
+    const sm = Math.min(1, time / life);
+    smokeMat.opacity = Math.min(1, time / 0.25) * 0.5 * (1 - sm);
+    for (const b of smoke) {
+      b.mesh.position.copy(b.dir).multiplyScalar(scale * (0.6 + sm * 2.6));
+      b.mesh.scale.setScalar(scale * b.size * (0.7 + sm * 1.5));
+    }
+    const r = Math.min(1, time / 0.45);
+    ring.scale.set(scale * (1 + r * 5.5), 1, scale * (1 + r * 5.5));
+    ringMat.opacity = 1 - r;
+    for (const b of bits) {
+      b.v.y -= 22 * dt;
+      b.mesh.position.addScaledVector(b.v, dt);
+      b.mesh.rotation.x += dt * 9;
+      b.mesh.rotation.z += dt * 7;
+      b.mesh.visible = time < 1.1;
+    }
   });
 }
 

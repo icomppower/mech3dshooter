@@ -6,7 +6,7 @@ import { DamageType, Hittable, Transform } from '../components';
 import { CONST } from '../game/constants';
 import { createDroneMesh } from '../game/MeshFactory';
 import { segPointDistSq } from '../game/math';
-import { addHeat, aimPoint, dealDamage, hittables, nearestHittable, playerAimDir, playerMuzzle, spawnProjectile, staticHit } from './combat';
+import { addHeat, aimPoint, dealDamage, hittables, lastStaticHandle, nearestHittable, playerAimDir, playerMuzzle, spawnProjectile, staticHit } from './combat';
 import { spawnBeamFlash, spawnExplosion, spawnShieldFlash } from './render';
 import type { SpecialId } from './bindings';
 import type { Game } from '../game/types';
@@ -124,6 +124,7 @@ function fireMegaBeam(g: Game): void {
   if (toi >= 0) {
     spawnExplosion(g, end, 2.2);
     g.fx.impact(end, 'megabeam', 2.4);
+    g.arena?.damageRuinCollider(lastStaticHandle(), 380, muzzle);
   }
   addHeat(g, M.heat);
   g.rig?.kick(1.6);

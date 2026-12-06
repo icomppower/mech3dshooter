@@ -5,13 +5,15 @@ import { addComponent, addEntity } from 'bitecs';
 import { AIState, Enemy, EnemyKind, Health, Hittable, Transform, Velocity, type EnemyKindId } from '../components';
 import { enemyStats } from './constants';
 import { createEnemyMesh } from './MeshFactory';
+import { ACTOR_GROUPS } from '../arena/Wreckage';
 import type { Game } from './types';
 
 export function makeBody(g: Game, x: number, y: number, z: number, halfH: number, r: number): RAPIER.RigidBody {
   const body = g.phys.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).lockRotations().setLinearDamping(0.3),
   );
-  g.phys.createCollider(RAPIER.ColliderDesc.capsule(halfH, r), body);
+  // suits ignore loose debris (and it ignores them)
+  g.phys.createCollider(RAPIER.ColliderDesc.capsule(halfH, r).setCollisionGroups(ACTOR_GROUPS), body);
   return body;
 }
 

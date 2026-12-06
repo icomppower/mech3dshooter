@@ -226,13 +226,20 @@ function explode(g: Game, pos: THREE.Vector3, splash: number, dmg: number, fromP
 }
 
 const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+let lastStaticCollider = -1;
 
 /** Distance along a segment to the first ruin/terrain hit, or -1. */
 export function staticHit(g: Game, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, len: number): number {
   ray.origin = { x: ox, y: oy, z: oz };
   ray.dir = { x: dx, y: dy, z: dz };
   const hit = g.phys.castRay(ray, len, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+  lastStaticCollider = hit ? hit.collider.handle : -1;
   return hit ? hit.timeOfImpact : -1;
+}
+
+/** Collider handle of the most recent `staticHit` (-1 if it missed). */
+export function lastStaticHandle(): number {
+  return lastStaticCollider;
 }
 
 export function combatSystem(g: Game, dt: number): void {

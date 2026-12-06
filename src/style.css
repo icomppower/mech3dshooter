@@ -789,3 +789,8 @@ body.trailer #damage-numbers,
 body.trailer #screen-flash {
   display: none;
 }
+
+/* damage reads as a red vignette, not a full-screen wash */
+#damage-flash {
+  background: radial-gradient(ellipse at center, rgba(255, 40, 20, 0) 45%, rgba(255, 40, 20, 0.5) 100%) !important;
+}

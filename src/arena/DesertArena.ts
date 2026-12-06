@@ -12,6 +12,7 @@ import { CONST } from '../game/constants';
 import { getNoiseTexture } from '../render/textures';
 import type { Tier } from '../render/quality';
 import { GroundDetail, type Blocker } from './GroundDetail';
+import { Wreckage, type Destructible } from './Wreckage';
 import { APRON_RADIUS, PLAY_HALF, PLAY_SIZE, GRID, gridHeight, mulberry32, terrainHeight } from './terrain';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -27,6 +28,11 @@ export interface ArenaStats {
   chunks: number;
   colliders: number;
   shadows: boolean;
+  /** Destructible cover pieces, how many are gone, and whether they really break. */
+  destructibles: number;
+  destroyed: number;
+  debris: number;
+  destruction: boolean;
 }
 
 export interface ArenaInfo {
@@ -39,6 +45,13 @@ export interface ArenaInfo {
   applyQuality(tier: Tier): void;
   /** Blast wave through the ground detail. */
   blast(pos: THREE.Vector3, strength: number): void;
+  /** Damage destructible cover near a point / behind a physics collider. */
+  damageRuins(pos: THREE.Vector3, radius: number, dmg: number): void;
+  damageRuinCollider(handle: number, dmg: number, from: THREE.Vector3): void;
+  /** Called when a piece of cover is destroyed (`broke` = it really shattered). */
+  onRuinDestroyed: ((center: THREE.Vector3, size: number, broke: boolean) => void) | null;
+  readonly sunDir: THREE.Vector3;
+  readonly wind: THREE.Vector3;
   stats(): ArenaStats;
   dispose(): void;
 }
@@ -179,6 +192,12 @@ type MatKey = 'concrete' | 'metal' | 'rust' | 'dark' | 'teal' | 'rock' | 'glow' 
 class RuinBuilder {
   colliders = 0;
   readonly blockers: Blocker[] = [];
+  readonly destructibles: Destructible[] = [];
+  /** When > 0, boxes added from now on are destructible cover with this much HP. */
+  hp = 0;
+  private vcount: Record<string, number> = {};
+  private lastStart = 0;
+  private lastCount = 0;
   private geos: Record<MatKey, THREE.BufferGeometry[]> = {
     concrete: [], metal: [], rust: [], dark: [], teal: [], rock: [], glow: [], beacon: [],
   };
@@ -211,6 +230,9 @@ class RuinBuilder {
     const count = geo.getAttribute('position').count;
     const colors = new Float32Array(count * 3).fill(shade);
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.lastStart = this.vcount[mat] ?? 0;
+    this.lastCount = count;
+    this.vcount[mat] = this.lastStart + count;
     this.geos[mat].push(geo);
     this.world.decompose(this.pos, this.quat, this.scl);
   }
@@ -218,12 +240,19 @@ class RuinBuilder {
   box(mat: MatKey, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, collide = true): void {
     this.place(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
     if (!collide) return;
-    this.phys.createCollider(
+    const collider = this.phys.createCollider(
       RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
         .setTranslation(this.pos.x, this.pos.y, this.pos.z)
         .setRotation({ x: this.quat.x, y: this.quat.y, z: this.quat.z, w: this.quat.w }),
     );
     this.colliders++;
+    if (this.hp > 0) {
+      const half = new THREE.Vector3(w / 2, h / 2, d / 2);
+      this.destructibles.push({
+        mat, start: this.lastStart, count: this.lastCount, collider,
+        center: this.pos.clone(), half, quat: this.quat.clone(), hp: this.hp, alive: true, radius: half.length(),
+      });
+    }
   }
 
   cyl(mat: MatKey, r: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, collide = true): void {
@@ -263,7 +292,8 @@ class RuinBuilder {
     }
   }
 
-  finish(group: THREE.Group, env: { time: N }, disposables: { dispose(): void }[]): void {
+  finish(group: THREE.Group, env: { time: N }, disposables: { dispose(): void }[]): Map<string, THREE.Mesh> {
+    const meshes = new Map<string, THREE.Mesh>();
     const noise = getNoiseTexture();
     const grime = (base: N): N => {
       const streak = texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.11), positionWorld.y.mul(0.035))).r;
@@ -301,8 +331,10 @@ class RuinBuilder {
       mesh.receiveShadow = lit;
       mesh.name = `ruins-${key}`;
       group.add(mesh);
+      meshes.set(key, mesh);
       disposables.push(merged);
     }
+    return meshes;
   }
 }
 
@@ -348,8 +380,10 @@ function buildRuins(b: RuinBuilder): THREE.Light[] {
   b.box('concrete', 1.4, H, 13, -35, H / 2 - 0.8, -15.5);
   b.box('concrete', 1.4, H * 0.55, 13, -35, (H * 0.55) / 2 - 0.8, 15.5);
   b.box('concrete', 1.4, 4, 18, -35, H - 2.8, 0, 0, 0, 0, false);
+  b.hp = 320;
   b.box('teal', 12, 5.2, 5, -18, 1.8, -12, 0, 0.3, 0);
   b.box('rust', 12, 5.2, 5, -16, 1.8, 9, 0, -0.2, 0.06);
+  b.hp = 0;
   const hangarLamp = new THREE.PointLight(0xffa050, 900, 75, 2);
   hangarLamp.position
     .set(-12, 9, 0)
@@ -417,7 +451,9 @@ function buildRuins(b: RuinBuilder): THREE.Light[] {
       b.box('concrete', len, 1.7, 7 + r() * 3, 0, 0.9, 0, 0.18 + r() * 0.2, 0, (r() - 0.5) * 0.12);
     } else {
       const h = 3.5 + r() * 7;
+      b.hp = 460;
       b.box('concrete', len, h, 1.7, 0, h / 2 - 1, 0, (r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.07);
+      b.hp = 0;
       if (r() < 0.5) b.box('concrete', len * 0.4, 2.5 + r() * 2.5, 1.7, len * 0.25, h + 0.4, 0, 0, 0, 0, false);
       if (r() < 0.55) b.box('metal', 0.5, h + 5, 0.5, -len / 2 + 1, (h + 5) / 2 - 1, 0.4, 0, 0, (r() - 0.5) * 0.3, false);
     }
@@ -437,31 +473,37 @@ function buildRuins(b: RuinBuilder): THREE.Light[] {
     b.at(x, z, yaw, 9);
     const kind = Math.floor(r() * 4);
     if (kind === 0) {
+      b.hp = 160;
       for (let k = 0; k < 4; k++) {
         const down = r() < 0.2;
         b.box('concrete', 5.6, 2.6, 1.4, (k - 1.5) * 6.2, down ? 0.4 : 1.0, (r() - 0.5) * 1.2, down ? 1.4 : 0, (r() - 0.5) * 0.3, 0);
       }
     } else if (kind === 1) {
+      b.hp = 320;
       b.box(r() < 0.5 ? 'rust' : 'teal', 12, 5.2, 5, 0, 2.2, 0, 0, 0, (r() - 0.5) * 0.08);
       b.box(r() < 0.5 ? 'metal' : 'rust', 12, 5.2, 5, 3, 2.1, 6.4, 0, 0.35, 0);
       if (r() < 0.6) b.box('teal', 12, 5.2, 5, 1, 7.3, 2.6, 0.03, 0.2, 0.05);
     } else if (kind === 2) {
+      b.hp = 440;
       const h = 6.5 + r() * 5;
       b.box('concrete', 15, h, 1.8, 0, h / 2 - 1, 0, 0.05, 0, 0);
       b.box('concrete', 7, h * 0.5, 1.8, 11, h * 0.25 - 1, 0.6, 0.02, 0.12, 0);
       b.box('metal', 0.4, h + 3, 0.4, -6.5, (h + 3) / 2 - 1, 0.3, 0, 0, 0.12, false);
+      b.hp = 0;
       b.rubble('concrete', 5, 14, 2, 3);
     } else {
+      b.hp = 0;
       b.boulder(3.4 + r() * 2.4, 0, 1.2, 0);
       b.boulder(2 + r() * 1.6, 5.5 + r() * 2, 0.6, 2 - r() * 4);
       if (r() < 0.5) b.boulder(1.4 + r(), -4, 0.4, 3.5);
     }
+    b.hp = 0;
   }
 
   return lights;
 }
 
-export function buildDesertArena(scene: THREE.Scene, phys: PhysWorld): ArenaInfo {
+export function buildDesertArena(scene: THREE.Scene, phys: PhysWorld, webgpu: boolean): ArenaInfo {
   const half = PLAY_HALF;
   const wh = CONST.arena.wallHeight;
   const disposables: { dispose(): void }[] = [];
@@ -505,8 +547,15 @@ export function buildDesertArena(scene: THREE.Scene, phys: PhysWorld): ArenaInfo
   const ruins = new THREE.Group();
   const builder = new RuinBuilder(phys, mulberry32(20261206));
   const lamps = buildRuins(builder);
-  builder.finish(ruins, { time }, disposables);
+  const ruinMeshes = builder.finish(ruins, { time }, disposables);
   scene.add(ruins, ...lamps);
+  const wreckage = new Wreckage(phys, builder.destructibles, ruinMeshes, {
+    concrete: new THREE.Color(0.42, 0.38, 0.34),
+    metal: new THREE.Color(0.22, 0.21, 0.22),
+    rust: new THREE.Color(0.36, 0.19, 0.11),
+    teal: new THREE.Color(0.07, 0.2, 0.24),
+  });
+  scene.add(wreckage.mesh);
 
   // ---- ground detail ----
   const detail = new GroundDetail({ time, sunDir: SUN_DIR, wind: WIND }, builder.blockers);
@@ -522,13 +571,17 @@ export function buildDesertArena(scene: THREE.Scene, phys: PhysWorld): ArenaInfo
   const playerSpawn = new THREE.Vector3(0, gridHeight(0, 70) + 2.2, 70);
   let shadows = false;
 
-  return {
+  const arena: ArenaInfo = {
     spawnPoints,
     playerSpawn,
     roam: 62,
     groundHeight: gridHeight,
+    sunDir: SUN_DIR,
+    wind: WIND,
+    onRuinDestroyed: null,
     update(dt, camera, focus) {
       time.value += dt;
+      wreckage.update(dt);
       sky.position.copy(camera.position);
       // shadow frustum follows the player, snapped so the map does not swim
       const sx = Math.round(focus.x / 4) * 4;
@@ -547,17 +600,31 @@ export function buildDesertArena(scene: THREE.Scene, phys: PhysWorld): ArenaInfo
       }
       for (const lamp of lamps) lamp.visible = tier.name !== 'lowest';
       detail.applyQuality(tier);
+      wreckage.enabled = tier.destruction && webgpu;
     },
     blast(pos, strength) {
       detail.blast(pos, strength);
     },
+    damageRuins(pos, radius, dmg) {
+      wreckage.damageRadius(pos, radius, dmg);
+    },
+    damageRuinCollider(handle, dmg, from) {
+      wreckage.damageCollider(handle, dmg, from);
+    },
     stats() {
-      return { ...detail.stats(), colliders: builder.colliders, shadows };
+      const w = wreckage.stats();
+      return {
+        ...detail.stats(), colliders: builder.colliders, shadows,
+        destructibles: w.destructibles, destroyed: w.destroyed, debris: w.chunks, destruction: wreckage.enabled,
+      };
     },
     dispose() {
       detail.dispose();
+      wreckage.dispose();
       for (const d of disposables) d.dispose();
       sun.shadow.map?.dispose();
     },
   };
+  wreckage.onDestroyed = (d, broke) => arena.onRuinDestroyed?.(d.center, d.radius, broke);
+  return arena;
 }

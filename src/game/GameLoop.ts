@@ -295,8 +295,9 @@ export class GameLoop {
     g.bodies.clear();
     const scene = g.scene.newScene();
     g.vfx.attach(scene);
-    g.fx = new Fx();
-    g.arena = buildDesertArena(scene, g.phys);
+    g.fx.dispose();
+    g.arena = buildDesertArena(scene, g.phys, g.scene.isWebGPU);
+    g.fx = new Fx(g.scene, scene, g.arena);
     g.arena.applyQuality(g.quality.tier);
     g.scene.groundHeight = g.arena.groundHeight;
     g.quality.beginFight();
@@ -569,7 +570,8 @@ export class GameLoop {
         }
       }
     }
-    g.fx.update(frameDt);
+    g.fx.update(frameDt, inCombat ? dt : 0);
+    g.scene.postfx.setShimmer(g.fx.heat);
 
     // preview orbits the suit on the title / hangar / loadout screens
     if (!g.arena) this.updatePreview(frameDt);
@@ -683,6 +685,8 @@ export class GameLoop {
           drawCalls: info.render.drawCalls,
           triangles: info.render.triangles,
           arena: g.arena ? g.arena.stats() : null,
+          fx: g.fx.stats(),
+          hitStop: g.fx.hitStopFrames,
           player:
             eid >= 0
               ? {
@@ -770,6 +774,15 @@ export class GameLoop {
       setHp: (hp: number) => {
         Health.hp[g.player.eid] = hp;
       },
+      /** Damage destructible cover within `radius` of a point. */
+      wreck: (x: number, z: number, radius: number, dmg = 99999) => {
+        if (!g.arena) return;
+        g.arena.damageRuins(new THREE.Vector3(x, g.arena.groundHeight(x, z) + 2, z), radius, dmg);
+      },
+      impact: (x: number, z: number, kind: 'beam' | 'blast' | 'megabeam' | 'stomp', size = 1) => {
+        if (g.arena) g.fx.impact(new THREE.Vector3(x, g.arena.groundHeight(x, z), z), kind, size);
+      },
+      flash: (v: number) => g.fx.flash(v, 0.6),
       /** Player damage straight onto a boss part, e.g. hitPart('knee', 0, 500, 1). */
       hitPart: (kind: string, index: number, dmg: number, dtype = 1) => {
         const parts = (g.boss?.debug().parts ?? []) as { eid: number; kind: string; index: number }[];
