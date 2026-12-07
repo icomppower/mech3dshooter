@@ -18,6 +18,7 @@ interface FloatingNumber {
   pos: THREE.Vector3;
   age: number;
   live: boolean;
+  off: number;
 }
 
 export class Fx {
@@ -47,7 +48,7 @@ export class Fx {
         el.className = 'dmg';
         el.style.display = 'none';
         holder.appendChild(el);
-        this.numbers.push({ el, pos: new THREE.Vector3(), age: 0, live: false });
+        this.numbers.push({ el, pos: new THREE.Vector3(), age: 0, live: false, off: 0 });
       }
     }
     if (this.flashEl) this.flashEl.style.opacity = '0';
@@ -108,6 +109,8 @@ export class Fx {
     n.pos.y += 1 + Math.random();
     n.age = 0;
     n.live = true;
+    // fan out on screen so a burst of hits does not pile into one unreadable blob
+    n.off = (Math.random() - 0.5) * 90;
     n.el.textContent = amount <= 0 ? t('NO EFFECT') : String(Math.round(amount));
     n.el.className = `dmg${weak ? ' weak' : ''}${amount <= 0 ? ' zero' : ''}`;
     n.el.style.display = 'block';
@@ -155,7 +158,7 @@ export class Fx {
         continue;
       }
       n.el.style.display = 'block';
-      n.el.style.transform = `translate(${s.x.toFixed(0)}px, ${(s.y - n.age * 46).toFixed(0)}px) translate(-50%, -50%)`;
+      n.el.style.transform = `translate(${(s.x + n.off).toFixed(0)}px, ${(s.y - n.age * 46).toFixed(0)}px) translate(-50%, -50%)`;
       n.el.style.opacity = String(Math.min(1, (0.9 - n.age) * 3));
     }
   }

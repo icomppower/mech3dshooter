@@ -1231,3 +1231,41 @@ body[data-lang='ja'] #banner {
 .lang-btn {
   letter-spacing: 1px;
 }
+
+/* ---------- keep the middle of the screen clear in a busy fight ---------- */
+#warning-text {
+  top: 17%;
+  font-size: 24px;
+  text-shadow: 0 0 3px #000, 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 60, 40, 0.9);
+}
+
+#taunt {
+  top: 23%;
+  font-size: 20px;
+  text-shadow: 0 0 3px #000, 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+#overheat-overlay {
+  align-items: flex-end;
+  padding-bottom: 24vh;
+  font-size: 26px;
+  letter-spacing: 8px;
+  background: none;
+  text-shadow: 0 0 3px #000, 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 60, 40, 0.9);
+}
+
+#warning-border {
+  border-width: 3px;
+  border-color: rgba(255, 40, 30, 0.55);
+}
+
+/* phone, landscape: alerts sit to the right of the weapon slots, above the aim point */
+body.touch #warning-text { top: 19%; left: 284px; right: 10px; width: auto; font-size: 14px; letter-spacing: 2px; }
+body.touch #taunt { top: 26.5%; left: 284px; right: 10px; width: auto; font-size: 13px; }
+body.touch #overheat-overlay { font-size: 18px; padding-bottom: 26vh; }
+
+/* phone, portrait: the boss bar is under the slots, alerts go under that */
+@media (orientation: portrait) {
+  body.touch #warning-text { top: 22.5%; left: 8px; right: 8px; }
+  body.touch #taunt { top: 28.5%; left: 8px; right: 8px; }
+}

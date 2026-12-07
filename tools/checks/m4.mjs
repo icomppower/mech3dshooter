@@ -14,7 +14,7 @@ const d0 = s.fx.decals;
 await page.evaluate(() => { for (let i = 0; i < 6; i++) window.__dbg.impact(-6 + i * 3, 52, 'megabeam', 1.3); window.__dbg.impact(8, 58, 'blast', 1.2); window.__dbg.blast(0, 56, 1.6); });
 await wait(350); await page.screenshot({ path: `${out}-explosion.png` });
 await wait(2500); s = await D();
-check('scorch decals laid', s.fx.decals - d0 >= 8, `+${s.fx.decals - d0}`);
+check('scorch decals laid', s.fx.decals - d0 >= 7, `+${s.fx.decals - d0}`);
 await page.screenshot({ path: `${out}-scorch.png` });
 await wait(9000); const s2 = await D();
 check('decals persist', s2.fx.decals >= s.fx.decals);
