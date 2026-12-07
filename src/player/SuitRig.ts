@@ -9,7 +9,7 @@ const PARTS = [
   'shoulder_L', 'forearm_L', 'shoulder_R', 'forearm_R', 'rifle', 'shield',
   'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R',
 ] as const;
-type PartName = (typeof PARTS)[number];
+export type PartName = (typeof PARTS)[number];
 
 export interface RigInput {
   /** Planar speed in u/s. */
@@ -30,6 +30,21 @@ export interface RigInput {
   /** True while the shield is raised. */
   shield: boolean;
   aiming: boolean;
+}
+
+export type SuitMaterial = 'armor' | 'slate' | 'frame' | 'accent' | 'sensor' | 'nozzle';
+
+/** A repaint and refit of the base frame: colours, proportions, bolt-on parts. */
+export interface SuitSkin {
+  colors?: Partial<Record<SuitMaterial, number>>;
+  /** Emissive colour of the sensors (visor, chest light). */
+  sensorGlow?: number;
+  /** Width / height / depth of the whole frame. */
+  build?: [number, number, number];
+  blade?: THREE.Color;
+  flame?: THREE.Color;
+  /** Bolt extra geometry onto named parts. `mat` hands back the repainted materials. */
+  extras?: (part: Record<PartName, THREE.Object3D>, mat: (name: SuitMaterial) => THREE.MeshStandardMaterial) => void;
 }
 
 let template: THREE.Object3D | null = null;
@@ -62,10 +77,37 @@ export class SuitRig {
   private flame = 0;
   private tmp = new THREE.Vector3();
 
-  constructor() {
+  constructor(skin: SuitSkin = {}) {
     if (!template) throw new Error('loadSuit() must finish before creating a SuitRig');
     this.model = template.clone(true);
     this.root.add(this.model);
+    // repaint: private copies of the materials, so suits do not share colours
+    const mats = new Map<string, THREE.MeshStandardMaterial>();
+    const paint = (m: THREE.Material): THREE.Material => {
+      const name = m.name as SuitMaterial;
+      let c = mats.get(name);
+      if (!c) {
+        c = (m as THREE.MeshStandardMaterial).clone();
+        const hex = skin.colors?.[name];
+        if (hex !== undefined) c.color.setHex(hex);
+        if (name === 'sensor' && skin.sensorGlow !== undefined) c.emissive.setHex(skin.sensorGlow);
+        mats.set(name, c);
+      }
+      return c;
+    };
+    this.model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(paint) : paint(mesh.material);
+    });
+    const mat = (name: SuitMaterial): THREE.MeshStandardMaterial => {
+      const m = mats.get(name);
+      if (m) return m;
+      const made = new THREE.MeshStandardMaterial({ color: skin.colors?.[name] ?? 0x888888, roughness: 0.5, metalness: 0.3 });
+      mats.set(name, made);
+      return made;
+    };
+    if (skin.build) this.model.scale.set(...skin.build);
     for (const name of PARTS) {
       const node = this.model.getObjectByName(name);
       if (!node) throw new Error(`suit.glb is missing part "${name}"`);
@@ -80,7 +122,7 @@ export class SuitRig {
     // beam saber blade: lives on the right forearm, shown only while swinging
     const blade = new THREE.Mesh(
       new THREE.CylinderGeometry(0.07, 0.05, 3.0, 8).translate(0, -1.5, 0),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 2.8, 1.6) }),
+      new THREE.MeshBasicMaterial({ color: skin.blade ?? new THREE.Color(0.35, 2.8, 1.6) }),
     );
     blade.position.set(0, -0.72, 0);
     blade.visible = false;
@@ -90,7 +132,7 @@ export class SuitRig {
     // thruster flames on the backpack and calves
     const flameGeo = new THREE.ConeGeometry(0.13, 1, 8).translate(0, -0.5, 0);
     const flameMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(3.2, 1.5, 0.5),
+      color: skin.flame ?? new THREE.Color(3.2, 1.5, 0.5),
       transparent: true,
       opacity: 0.85,
       blending: THREE.AdditiveBlending,
@@ -108,6 +150,10 @@ export class SuitRig {
     mount(this.part.backpack, -0.2, -0.54, -0.22, -0.5);
     mount(this.part.shin_L, 0, -0.64, -0.3, -0.25);
     mount(this.part.shin_R, 0, -0.64, -0.3, -0.25);
+    skin.extras?.(this.part, mat);
+    this.model.traverse((o) => {
+      o.castShadow = true;
+    });
   }
 
   /** Kick from firing: 1 = rifle shot, more for heavier weapons. */

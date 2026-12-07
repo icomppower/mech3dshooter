@@ -13,6 +13,7 @@ import { applyStatic, onLangChange, t } from '../i18n';
 import { Fx } from '../render/Fx';
 import { BOSSES } from '../boss';
 import { SuitRig } from '../player/SuitRig';
+import { SUITS, applySuit, type SuitDef } from '../player/suits';
 import type { SceneManager } from './SceneManager';
 import { makeBody, spawnEnemy } from './spawn';
 import { rollUpgrades } from './upgrades';
@@ -94,6 +95,9 @@ export class GameLoop {
   private preview: SuitRig | null = null;
   private previewAngle = 0;
   private selectedBoss = 'typhon';
+  private selectedSuit = localStorage.getItem('gundam-arena.suit') ?? 'kestrel';
+  private suit: SuitDef = SUITS[0];
+  private previewSuit = 'kestrel';
   private difficultyId: DifficultyId = 'normal';
   /** Where the loadout / pause screens return to. */
   private returnState: GameState = 'title';
@@ -187,11 +191,23 @@ export class GameLoop {
     );
     pad.position.y = -1.9;
     scene.add(pad);
-    this.preview = new SuitRig();
+    this.previewSuit = this.selectedSuit;
+    this.preview = new SuitRig((SUITS.find((d) => d.id === this.selectedSuit) ?? SUITS[0]).skin);
     scene.add(this.preview.root);
     const cam = this.g.scene.camera;
     cam.position.set(0, 1.2, 7);
     cam.lookAt(0, 0.2, 0);
+  }
+
+  /** Put the chosen suit on the turntable. */
+  private dressPreview(): void {
+    if (!this.preview || this.previewSuit === this.selectedSuit) return;
+    const scene = this.preview.root.parent;
+    if (!scene) return;
+    scene.remove(this.preview.root);
+    this.previewSuit = this.selectedSuit;
+    this.preview = new SuitRig((SUITS.find((d) => d.id === this.selectedSuit) ?? SUITS[0]).skin);
+    scene.add(this.preview.root);
   }
 
   private updatePreview(dt: number): void {
@@ -240,8 +256,17 @@ export class GameLoop {
     g.hud.setHudVisible(false);
     g.hud.clearTransient();
     g.input.releaseLock();
-    renderHangar(this.selectedBoss, this.difficultyId, (id) => {
+    this.dressPreview();
+    renderHangar(this.selectedBoss, this.difficultyId, this.selectedSuit, (id) => {
       this.selectedBoss = id;
+      this.showHangar();
+    }, (id) => {
+      this.selectedSuit = id;
+      try {
+        localStorage.setItem('gundam-arena.suit', id);
+      } catch {
+        // private mode: the choice just does not persist
+      }
       this.showHangar();
     });
     g.hud.showScreen('hangar');
@@ -348,6 +373,9 @@ export class GameLoop {
     g.arena.applyQuality(g.quality.tier);
     g.scene.groundHeight = g.arena.groundHeight;
     g.quality.beginFight();
+    this.suit = applySuit(this.selectedSuit);
+    document.getElementById('pilot-name')!.textContent = this.suit.name;
+    this.refreshSlots();
     g.player = freshPlayerState();
     g.upgrades = freshUpgrades();
     g.taken.clear();
@@ -397,7 +425,7 @@ export class GameLoop {
     Velocity.y[eid] = NaN;
     Health.hp[eid] = CONST.player.hp;
     Health.max[eid] = CONST.player.hp;
-    g.rig = new SuitRig();
+    g.rig = new SuitRig(this.suit.skin);
     g.scene.scene.add(g.rig.root);
     g.meshes.set(eid, g.rig.root);
     g.bodies.set(eid, makeBody(g, spawn.x, spawn.y, spawn.z, 1.0, 0.8));
@@ -877,8 +905,10 @@ export class GameLoop {
       speed: (n: number) => {
         this.simSpeed = Math.max(1, Math.floor(n));
       },
-      start: (mode: Mode, difficulty?: DifficultyId) => {
+      start: (mode: Mode, difficulty?: DifficultyId, boss?: string, suit?: string) => {
         if (difficulty) this.difficultyId = difficulty;
+        if (boss) this.selectedBoss = boss;
+        if (suit) this.selectedSuit = suit;
         void g.sfx.init();
         this.startRun(mode);
       },

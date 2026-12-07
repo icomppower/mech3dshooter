@@ -7,14 +7,11 @@ await page.click('#btn-start'); await wait(300);
 let s = await D();
 check('title -> hangar', s.state === 'hangar');
 const cards = await page.evaluate(() => [...document.querySelectorAll('.boss-card')].map((c) => ({ name: c.querySelector('.card-title').textContent, locked: c.classList.contains('locked'), disabled: c.disabled })));
-check('TYPHON open + 3 CLASSIFIED locked', cards.length === 4 && cards[0].name === 'TYPHON' && !cards[0].locked && cards.slice(1).every((c) => c.name === 'CLASSIFIED' && c.locked && c.disabled), JSON.stringify(cards.map((c) => c.name)));
+check('TYPHON first of four open bosses', cards.length === 4 && cards[0].name === 'TYPHON' && cards.every((c) => !c.locked && !c.disabled), JSON.stringify(cards.map((c) => c.name)));
 check('three difficulties', (await page.locator('.diff-btn').count()) === 3);
 await page.click('.diff-btn[data-difficulty="easy"]');
 check('difficulty selectable', await page.evaluate(() => document.querySelector('.diff-btn[data-difficulty="easy"]').classList.contains('active')));
 await page.screenshot({ path: `${out}-hangar.png` });
-// locked card cannot be launched: clicking does nothing
-await page.locator('.boss-card.locked').first().click({ force: true }).catch(() => {});
-check('locked card stays locked', (await D()).state === 'hangar');
 // boss run -> result -> best time saved per difficulty
 await page.click('#btn-launch'); await wait(2200);
 s = await D(); check('launch starts the boss fight on Easy', s.mode === 'boss' && s.difficulty.id === 'easy');

@@ -58,7 +58,7 @@ async function run(label, w, h, noPointerLock) {
   await page.touchscreen.tap(p.x, p.y);
   await wait(500);
   c('hangar opens', (await st()).state === 'hangar');
-  for (const sel of ['.diff-btn[data-difficulty="easy"]', '#btn-training', '#btn-hangar-loadout', '#btn-launch']) {
+  for (const sel of ['.boss-card[data-boss="eclipse"]', '.suit-btn[data-suit="wisp"]', '.diff-btn[data-difficulty="easy"]', '#btn-training', '#btn-hangar-loadout', '#btn-launch']) {
     p = await hit(sel);
     c(`${sel} reachable`, p.ok, JSON.stringify(p));
   }

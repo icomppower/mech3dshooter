@@ -1,6 +1,7 @@
 // Menu screens that are more than a couple of buttons: hangar briefing,
 // loadout / key rebinding, and the result screen.
 import { BOSSES } from '../boss';
+import { SUITS } from '../player/suits';
 import { LANGS, lang, setLang, t } from '../i18n';
 import { CONST } from '../game/constants';
 import { ACTIONS, SPECIALS, keyLabel, type Bindings } from '../systems/bindings';
@@ -50,7 +51,7 @@ export function submitTime(boss: string, difficulty: DifficultyId, seconds: numb
 
 // ---------- hangar ----------
 
-export function renderHangar(selected: string, difficulty: DifficultyId, onPick: (id: string) => void): void {
+export function renderHangar(selected: string, difficulty: DifficultyId, suit: string, onPick: (id: string) => void, onSuit: (id: string) => void): void {
   const holder = el('boss-cards');
   holder.innerHTML = '';
   for (const boss of BOSSES) {
@@ -65,6 +66,18 @@ export function renderHangar(selected: string, difficulty: DifficultyId, onPick:
     if (!locked) btn.addEventListener('click', () => onPick(boss.id));
     holder.appendChild(btn);
   }
+  const suits = el('suit-cards');
+  suits.innerHTML = '';
+  for (const def of SUITS) {
+    const btn = document.createElement('button');
+    btn.className = `quality-btn suit-btn${def.id === suit ? ' active' : ''}`;
+    btn.dataset.suit = def.id;
+    btn.innerHTML = `${def.name}<small>${t(def.title)}</small>`;
+    btn.addEventListener('click', () => onSuit(def.id));
+    suits.appendChild(btn);
+  }
+  const chosen = SUITS.find((d) => d.id === suit) ?? SUITS[0];
+  el('suit-desc').textContent = t(chosen.desc);
   const D = CONST.boss.typhon.difficulty;
   document.querySelectorAll<HTMLButtonElement>('.diff-btn').forEach((btn) => {
     const id = btn.dataset.difficulty as DifficultyId;

@@ -1269,3 +1269,31 @@ body.touch #overheat-overlay { font-size: 18px; padding-bottom: 26vh; }
   body.touch #warning-text { top: 22.5%; left: 8px; right: 8px; }
   body.touch #taunt { top: 28.5%; left: 8px; right: 8px; }
 }
+
+/* ---------- hangar: suit picker ---------- */
+.suit-btn small {
+  display: block;
+  font-size: 10px;
+  opacity: 0.7;
+  letter-spacing: 1px;
+  margin-top: 3px;
+}
+
+#suit-desc {
+  margin: -4px 0 0;
+  max-width: 58vw;
+  min-height: 1.4em;
+}
+
+@media (min-width: 701px) and (min-height: 501px) {
+  #screen-hangar .card.boss-card {
+    width: 168px;
+    min-height: 118px;
+    padding: 14px 12px;
+    gap: 8px;
+  }
+
+  #screen-hangar .arena-cards {
+    max-width: 62vw;
+  }
+}

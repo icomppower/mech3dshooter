@@ -13,6 +13,8 @@ interface BossDebug {
   x: number; z: number; yaw: number; exposed: boolean; barrierUp: boolean;
   sweepAngle: number; ringRadius: number;
   parts: { eid: number; kind: string; index: number; hp: number }[];
+  /** Bosses after TYPHON tell the autopilot what a player would read off the screen. */
+  hints?: { jump?: boolean; dash?: boolean; deflectIn?: number; aim?: number; prefer?: number };
 }
 
 const enemyQuery = defineQuery([Enemy]);
@@ -72,6 +74,7 @@ export class Bot {
     else want = pick('knee');
     if (want < 0) want = pick('turret');
     if (want < 0) want = pick('core');
+    if (b.hints) want = b.hints.aim ?? -1;
     // escort drones: shoot them down when beams are useless on the boss, or when they are close
     let droneTarget = -1;
     let droneDist = b.barrierUp ? 90 : 26;
@@ -99,7 +102,7 @@ export class Bot {
       off = Math.atan2(Math.sin(off), Math.cos(off));
       behind = Math.abs(off); // pi = directly behind
     }
-    const prefer = b.barrierUp ? 42 : 60;
+    const prefer = b.hints?.prefer ?? (b.barrierUp ? 42 : 60);
     let circling = true;
     if (b.barrierUp && !onDrone) {
       // walk to a spot behind the hull, where the generators are
@@ -166,8 +169,30 @@ export class Bot {
       }
       const left = CONST.boss.typhon.charged.telegraph * g.difficulty.telegraph - b.actionTime;
       if (left < 0.13 && this.deflectRoll < this.skill) this.tap(this.slot('shield'));
-    } else {
+    } else if (!b.hints) {
       this.deflectPlanned = false;
+    }
+    if (b.hints) {
+      const h = b.hints;
+      if (h.jump && this.skill > 0.3) hover = true;
+      const dodge = () => {
+        if (this.dashCooldown <= 0 && P.dashCharges >= 1 && Math.random() < this.skill + 0.25) {
+          this.tap('dash');
+          this.dashCooldown = 0.6;
+        }
+      };
+      if (h.dash) dodge();
+      if (h.deflectIn !== undefined) {
+        if (!this.deflectPlanned) {
+          this.deflectPlanned = true;
+          this.deflectRoll = Math.random();
+        }
+        if (this.deflectRoll < this.skill * 0.7) {
+          if (h.deflectIn < 0.13) this.tap(this.slot('shield'));
+        } else if (h.deflectIn < 0.2) dodge();
+      } else {
+        this.deflectPlanned = false;
+      }
     }
     if (this.dashCooldown <= 0.3) this.key('dash', hover);
 
@@ -183,7 +208,7 @@ export class Bot {
     if (P.ult >= 100 && P.overload <= 0) this.tap(this.slot('overload'));
     // mega-beam: only when it can be held to full charge and will not overheat
     const megaKey = g.bindings.keys[this.slot('megabeam')];
-    const calm = b.action === 'idle' || b.action === 'knockdown' || b.action === 'stagger';
+    const calm = ['idle', 'knockdown', 'stagger', 'grounded', 'crash', 'surface', 'stunned', 'recover', 'burrow'].includes(b.action);
     if (!this.megaHold && !b.barrierUp && !onDrone && cool && P.cooldowns.megabeam <= 0 && (P.heat < 28 || P.overload > 0) && calm) {
       this.megaHold = true;
       g.input.inject(megaKey, false);

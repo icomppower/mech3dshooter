@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { addComponent, addEntity, defineQuery, hasComponent, removeEntity } from 'bitecs';
-import { DamageType, Enemy, EnemyKind, Health, Hittable, Projectile, Transform, type DamageTypeId } from '../components';
+import { DamageType, Enemy, EnemyKind, Health, Hittable, Projectile, Transform, Velocity, type DamageTypeId } from '../components';
 import { CONST, enemyStats } from '../game/constants';
 import { createBeamMesh, createShellMesh } from '../game/MeshFactory';
 import { segPointDistSq } from '../game/math';
@@ -165,9 +165,19 @@ export function playerMuzzle(g: Game): THREE.Vector3 {
 }
 
 /** Direction from `muzzle` to the lock target, or along the camera when free-aiming. */
-export function playerAimDir(g: Game, muzzle: THREE.Vector3): THREE.Vector3 {
+export function playerAimDir(g: Game, muzzle: THREE.Vector3, shotSpeed = CONST.weapons.rifle.speed): THREE.Vector3 {
   const P = g.player;
-  if (P.lock >= 0) return aimPoint(P.lock).sub(muzzle).normalize();
+  if (P.lock >= 0) {
+    const at = aimPoint(P.lock);
+    // fast boss parts report a velocity: the fire-control computer leads them
+    if (g.boss?.owns(P.lock) && hasComponent(g.world, Velocity, P.lock)) {
+      const lead = at.distanceTo(muzzle) / shotSpeed;
+      at.x += Velocity.x[P.lock] * lead;
+      at.y += Velocity.y[P.lock] * lead;
+      at.z += Velocity.z[P.lock] * lead;
+    }
+    return at.sub(muzzle).normalize();
+  }
   // converge on the point the crosshair is over, well down-range
   const cam = g.scene.camera;
   const dir = g.scene.aimDirection();

@@ -22,6 +22,7 @@ const shot = async (name) => { if (prefix) await page.screenshot({ path: `${pref
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s]`, ...a);
 const t0 = Date.now();
 const notes = [];
+let lastDash = 0;
 
 await page.goto(base + '#debug');
 await page.waitForFunction(() => window.__dbg, null, { timeout: 30000 });
@@ -34,6 +35,8 @@ await page.click('#btn-start');
 await page.waitForTimeout(800);
 await page.click(`.diff-btn[data-difficulty="${difficulty}"]`);
 await page.waitForTimeout(300);
+if (process.env.BOSS) { await page.click(`.boss-card[data-boss="${process.env.BOSS}"]`); await page.waitForTimeout(300); }
+if (process.env.SUIT) { await page.click(`.suit-btn[data-suit="${process.env.SUIT}"]`); await page.waitForTimeout(300); }
 await shot('2-hangar');
 await page.click('#btn-launch');
 await page.waitForTimeout(2500);
@@ -86,13 +89,16 @@ while (Date.now() - t0 < limit) {
   if (now > strafeUntil) { strafe = Math.random() < 0.75 ? strafe : strafe === 'a' ? 'd' : 'a'; strafeUntil = now + 2500 + Math.random() * 2500; }
   await hold('a', strafe === 'a');
   await hold('d', strafe === 'd');
-  await hold('w', dist > 58);
-  await hold('s', dist < 34);
+  const H = B.hints ?? {};
+  const prefer = H.prefer ?? 46;
+  await hold('w', dist > prefer + 12);
+  await hold('s', dist < prefer - 12);
   await hold('Shift', dist > 80 && P.boost > 30);
 
   // jump the shockwave / leave the stomp, dash sideways when the sweep is close
   const danger = (B.stompIn !== undefined && B.stompIn < 0.5) || (B.ringRadius > 0 && Math.abs(B.ringRadius - dist) < 14) || /stomp|slam|ring/i.test(String(B.action));
-  if (danger && now > jumpUntil) jumpUntil = now + 900;
+  if ((danger || H.jump) && now > jumpUntil) jumpUntil = now + 900;
+  if ((H.dash || (H.deflectIn !== undefined && H.deflectIn < 0.25)) && P.dash >= 1 && now > jumpUntil && now - lastDash > 500) { lastDash = now; await tap(' '); }
   await hold(' ', now < jumpUntil);
   if (B.sweepIn !== undefined && B.sweepIn < 0.35 && P.dash >= 1 && now > jumpUntil) await tap(' ');
 

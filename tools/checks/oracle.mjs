@@ -1,10 +1,10 @@
 // Balance oracle: the autopilot plays full TYPHON fights fast-forwarded.
-// usage: node oracle.mjs <difficulty> [skill] [speed] [runs]
+// usage: node oracle.mjs <difficulty> [skill] [speed] [runs] [boss] [suit]
 import { open } from './lib.mjs';
-const [difficulty = 'normal', skill = '0.7', speed = '8', runs = '1'] = process.argv.slice(2);
+const [difficulty = 'normal', skill = '0.7', speed = '8', runs = '1', boss = 'typhon', suit = 'kestrel'] = process.argv.slice(2);
 const { page, st, wait, errors, browser } = await open('?q=lowest', { novsync: true, size: [800, 450] });
 for (let r = 0; r < Number(runs); r++) {
-  await page.evaluate(([d, k, sp]) => { window.__dbg.start('boss', d); window.__dbg.bot(true, Number(k)); window.__dbg.speed(Number(sp)); }, [difficulty, skill, speed]);
+  await page.evaluate(([d, k, sp, b, su]) => { window.__dbg.start('boss', d, b, su); window.__dbg.bot(true, Number(k)); window.__dbg.speed(Number(sp)); }, [difficulty, skill, speed, boss, suit]);
   const marks = {};
   let s, minHp = 1e9;
   const t0 = Date.now();
@@ -26,7 +26,8 @@ for (let r = 0; r < Number(runs); r++) {
     if (s.state !== 'playing' || s.elapsed > 900 || Date.now() - t0 > 150000) break;
   }
   const f = (v) => (v === undefined ? '-' : v.toFixed(0));
-  console.log(`${difficulty} skill=${skill}: ${s.state} t=${s.elapsed.toFixed(0)}s (p2@${f(marks.p2)} barrierDown@${f(marks.barrierDown)} p3@${f(marks.p3)}) taken=${s.player.damageTaken.toFixed(0)} minHp=${minHp.toFixed(0)} dealt=${s.player.damageDealt.toFixed(0)} bossHp=${s.boss ? s.boss.hp.toFixed(0) : '?'} real=${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  console.log(`${boss}/${suit} ${difficulty} skill=${skill}: ${s.state} t=${s.elapsed.toFixed(0)}s (p2@${f(marks.p2)} barrierDown@${f(marks.barrierDown)} p3@${f(marks.p3)}) taken=${s.player.damageTaken.toFixed(0)} minHp=${minHp.toFixed(0)} dealt=${s.player.damageDealt.toFixed(0)} bossHp=${s.boss ? s.boss.hp.toFixed(0) : '?'} real=${((Date.now() - t0) / 1000).toFixed(0)}s`);
 }
 if (errors.length) console.log('ERRORS', errors.slice(0, 4).join('\n'));
-await browser.close();
+await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
+process.exit(0);
