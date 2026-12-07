@@ -1,0 +1,257 @@
+// Languages. The English text is the key, so call sites stay readable:
+//   t('WAVE {n}', { n: 3 })
+// Static markup opts in with a bare `data-i18n` attribute; its English content
+// is remembered on first pass and re-rendered whenever the language changes.
+
+export type Lang = 'en' | 'zh' | 'ja';
+
+export const LANGS: { id: Lang; label: string }[] = [
+  { id: 'en', label: 'English' },
+  { id: 'zh', label: '繁體中文' },
+  { id: 'ja', label: '日本語' },
+];
+
+type Entry = [zh: string, ja: string];
+
+const DICT: Record<string, Entry> = {
+  // ---- title / menus ----
+  'MOBILE ARMOR HUNT': ['機動裝甲獵殺', 'モビルアーマー討伐'],
+  SORTIE: ['出擊', '出撃'],
+  CONTROLS: ['按鍵設定', 'キー設定'],
+  LANGUAGE: ['語言', '言語'],
+  'HANGAR BRIEFING': ['機庫簡報', 'ハンガー・ブリーフィング'],
+  EASY: ['簡單', 'イージー'],
+  NORMAL: ['普通', 'ノーマル'],
+  HARD: ['困難', 'ハード'],
+  LAUNCH: ['發進', '発進'],
+  'TRAINING (WAVES)': ['訓練（波次）', 'トレーニング（ウェーブ）'],
+  LOADOUT: ['武裝配置', '装備'],
+  BACK: ['返回', '戻る'],
+  'FIELD UPGRADE': ['戰地強化', 'フィールド強化'],
+  'Select one enhancement': ['選擇一項強化', '強化を一つ選択'],
+  PAUSED: ['暫停', 'ポーズ'],
+  RESUME: ['繼續', '再開'],
+  'QUIT TO HANGAR': ['返回機庫', 'ハンガーへ戻る'],
+  'SETTINGS · QUALITY': ['設定 · 畫質', '設定 · 画質'],
+  AUTO: ['自動', '自動'],
+  LOWEST: ['最低', '最低'],
+  LOW: ['低', '低'],
+  MEDIUM: ['中', '中'],
+  HIGH: ['高', '高'],
+  'LOADOUT & CONTROLS': ['武裝與按鍵', '装備とキー設定'],
+  'Pick two slots to swap their specials.': ['點選兩個欄位以交換特殊武器。', 'スロットを二つ選ぶと特殊武器を入れ替えます。'],
+  ' Click a control, then press a key or mouse button.': ['點選操作項目，再按下鍵盤或滑鼠按鍵即可更改。', '項目をクリックしてから、キーかマウスボタンを押すと変更できます。'],
+  'RESET TO DEFAULTS': ['恢復預設', '初期設定に戻す'],
+  DONE: ['完成', '完了'],
+  'TARGET DESTROYED': ['目標已擊毀', '目標撃破'],
+  HANGAR: ['機庫', 'ハンガー'],
+  RETRY: ['重試', 'リトライ'],
+  'UNIT DESTROYED': ['機體被擊毀', '機体大破'],
+  'PLAY AGAIN': ['再玩一次', 'もう一度'],
+  'MISSION COMPLETE': ['任務完成', 'ミッション完了'],
+  OVERHEAT: ['過熱', 'オーバーヒート'],
+  WARNING: ['警告', '警告'],
+  'CLICK SCREEN TO AIM & SHOOT': ['點擊畫面以瞄準射擊', '画面をクリックして照準・射撃'],
+  'Destruction off: this browser has no WebGPU': ['破壞效果關閉：此瀏覽器不支援 WebGPU', '破壊表現オフ：このブラウザは WebGPU 非対応です'],
+  'Touch controls on. Plays best in landscape.': ['已啟用觸控操作，建議橫向遊玩。', 'タッチ操作オン。横向きでのプレイがおすすめ。'],
+  'PRESS…': ['請按鍵…', 'キーを押す…'],
+
+  // ---- hangar ----
+  'The Walking Fortress': ['行走要塞', '歩く要塞'],
+  'Four-legged siege armor. Ruined desert base, dusk.': ['四足攻城裝甲。沙漠廢棄基地，黃昏。', '四脚の攻城アーマー。砂漠の廃基地、夕暮れ。'],
+  CLASSIFIED: ['機密', '機密'],
+  'Orbital contact. Data sealed.': ['軌道目標。資料封存。', '軌道上の目標。データ封印中。'],
+  'Ground contact. Data sealed.': ['地面目標。資料封存。', '地上の目標。データ封印中。'],
+  'as designed': ['原始設計', '設計どおり'],
+  'boss dmg {a} · yours {b}': ['首領傷害 {a} · 我方傷害 {b}', 'ボス火力 {a} · 自機火力 {b}'],
+  'best {t}': ['最佳 {t}', 'ベスト {t}'],
+  'BEST TIME ({d}): {t}': ['最佳時間（{d}）：{t}', 'ベストタイム（{d}）：{t}'],
+
+  // ---- result ----
+  '{name} DESTROYED': ['{name} 已擊毀', '{name} 撃破'],
+  DIFFICULTY: ['難度', '難易度'],
+  TIME: ['時間', 'タイム'],
+  'DAMAGE TAKEN': ['承受傷害', '被ダメージ'],
+  'DAMAGE DEALT': ['造成傷害', '与ダメージ'],
+  'BEST TIME': ['最佳時間', 'ベストタイム'],
+  'NEW BEST': ['新紀錄', '新記録'],
+  '{name} at {pct}% — phase {phase}': ['{name} 剩餘 {pct}% — 第 {phase} 階段', '{name} 残り {pct}% — フェーズ {phase}'],
+  'Wave {wave} — {kills} enemies destroyed': ['第 {wave} 波 — 擊毀 {kills} 架敵機', 'ウェーブ {wave} — 撃破 {kills} 機'],
+  'SCORE: {total}  ({kills} kills x 100 + time bonus {bonus} — {time}s)': [
+    '得分：{total}（擊墜 {kills} x 100 + 時間獎勵 {bonus} — {time} 秒）',
+    'スコア：{total}（撃破 {kills} x 100 + タイムボーナス {bonus} — {time} 秒）',
+  ],
+
+  // ---- quality ----
+  Lowest: ['最低', '最低'],
+  Low: ['低', '低'],
+  Medium: ['中', '中'],
+  High: ['高', '高'],
+  'Quality: {tier}{suffix} — change in Settings (ESC)': ['畫質：{tier}{suffix} — 可在設定中更改（ESC）', '画質：{tier}{suffix} — 設定で変更（ESC）'],
+  ' (measuring…)': ['（測量中…）', '（計測中…）'],
+  ' (auto)': ['（自動）', '（自動）'],
+  'Quality: {tier}': ['畫質：{tier}', '画質：{tier}'],
+
+  // ---- controls ----
+  'Move forward': ['前進', '前進'],
+  'Move back': ['後退', '後退'],
+  'Strafe left': ['向左平移', '左へ平行移動'],
+  'Strafe right': ['向右平移', '右へ平行移動'],
+  'Boost walk (hold)': ['推進衝刺（按住）', 'ブースト移動（長押し）'],
+  'Quick dash / hold: boost-jump': ['快速閃避／按住：推進跳躍', 'クイックダッシュ／長押し：ブーストジャンプ'],
+  'Beam rifle': ['光束步槍', 'ビームライフル'],
+  'Beam saber': ['光束軍刀', 'ビームサーベル'],
+  Bazooka: ['火箭筒', 'バズーカ'],
+  'Special slot {n}': ['特殊武器欄 {n}', '特殊武器スロット {n}'],
+  'Lock-on / next weak point': ['鎖定／切換弱點', 'ロックオン／次の弱点'],
+  'Vent heat': ['排熱', '排熱'],
+  Loadout: ['武裝配置', '装備'],
+  Move: ['移動', '移動'],
+  Specials: ['特殊武器', '特殊武器'],
+  'Beam saber (3-hit combo)': ['光束軍刀（三連擊）', 'ビームサーベル（3連撃）'],
+  'Boost walk': ['推進衝刺', 'ブースト移動'],
+  'Quick dash · hold: boost-jump': ['快速閃避 · 按住：推進跳躍', 'クイックダッシュ · 長押し：ブーストジャンプ'],
+  'Lock-on': ['鎖定', 'ロックオン'],
+  'LEFT THUMB': ['左手拇指', '左親指'],
+  'RIGHT THUMB': ['右手拇指', '右親指'],
+  'TOP SLOTS': ['上方欄位', '上のスロット'],
+  'Move · drag far to boost': ['移動 · 拖遠即推進衝刺', '移動 · 大きく倒すとブースト'],
+  'Drag to look': ['拖曳轉動視角', 'ドラッグで視点操作'],
+  'Beam rifle (hold)': ['光束步槍（按住）', 'ビームライフル（長押し）'],
+  'Beam saber · bazooka': ['光束軍刀 · 火箭筒', 'ビームサーベル · バズーカ'],
+  'Next weak point (auto-locks)': ['切換弱點（自動鎖定）', '次の弱点（自動ロック）'],
+  'Specials · hold MEGA to charge': ['特殊武器 · 按住 MEGA 蓄力', '特殊武器 · MEGA は長押しでチャージ'],
+  FIRE: ['射擊', '射撃'],
+  DASH: ['閃避', 'ダッシュ'],
+  SABER: ['軍刀', 'サーベル'],
+  BZK: ['火箭', 'バズ'],
+  LOCK: ['鎖定', 'ロック'],
+  VENT: ['排熱', '排熱'],
+
+  // ---- specials ----
+  'Missile pod': ['飛彈莢艙', 'ミサイルポッド'],
+  'Remote drones': ['遙控浮游砲', 'リモートドローン'],
+  'Charged mega-beam': ['蓄力巨型光束', 'チャージ・メガビーム'],
+  'Shield deflect': ['護盾反射', 'シールド反射'],
+  'Overload burst': ['超載爆發', 'オーバーロード'],
+  '8 homing missiles': ['8 枚追蹤飛彈', '誘導ミサイル 8 発'],
+  '4 drones orbit and fire for 8 s': ['4 架浮游砲環繞射擊 8 秒', 'ドローン 4 機が 8 秒間周回射撃'],
+  'Hold 1.5 s, huge damage, heat +70': ['按住 1.5 秒，超高傷害，熱量 +70', '1.5 秒長押し、大ダメージ、熱 +70'],
+  'Timed block; perfect timing reflects beams': ['抓準時機格擋；完美時機可反射光束', 'タイミング防御。完璧なら光線を反射'],
+  '10 s of no heat and faster boost': ['10 秒內不生熱且推進更快', '10 秒間発熱なし、ブースト強化'],
+
+  // ---- upgrades ----
+  'Hyper Beam Rifle': ['高出力光束步槍', 'ハイパービームライフル'],
+  '+50% beam rifle damage': ['光束步槍傷害 +50%', 'ビームライフル威力 +50%'],
+  'Magnetic Coating': ['磁力塗層', 'マグネットコーティング'],
+  '+25% movement speed': ['移動速度 +25%', '移動速度 +25%'],
+  'Composite Armor': ['複合裝甲', '複合装甲'],
+  '+40% max HP, fully restored': ['最大耐久 +40%，並完全修復', '最大耐久 +40%、全回復'],
+  'Reactor Booster': ['反應爐增壓器', 'リアクターブースター'],
+  '+40% boost gauge': ['推進槽 +40%', 'ブーストゲージ +40%'],
+  'Full Burst Mode': ['全彈連射模式', 'フルバーストモード'],
+  'Beam rifle fires a 3-shot burst': ['光束步槍改為三連發', 'ビームライフルが 3 点バーストに'],
+  'Deep Sensor Suite': ['深層感測套件', 'ディープセンサー'],
+  '+50% lock-on range, improved tracking': ['鎖定距離 +50%，追蹤性能提升', 'ロック距離 +50%、追尾性能向上'],
+
+  // ---- combat HUD ----
+  VENTING: ['排熱中', '排熱中'],
+  'WEAPONS LOCKED': ['武器鎖死', '武器ロック'],
+  'CHARGING {pct}%': ['蓄力 {pct}%', 'チャージ {pct}%'],
+  'OVERLOAD {t}': ['超載 {t}', 'オーバーロード {t}'],
+  OVERLOAD: ['超載', 'オーバーロード'],
+  DEFLECT: ['反射', '反射'],
+  GUARD: ['防禦', 'ガード'],
+  'WAVE {a}/{b}': ['第 {a}/{b} 波', 'ウェーブ {a}/{b}'],
+  'ENEMIES: {n}': ['敵機：{n}', '敵機：{n}'],
+  'WAVE {n}': ['第 {n} 波', 'ウェーブ {n}'],
+  'WAVE CLEARED': ['波次肅清', 'ウェーブクリア'],
+  'WARNING: {name} APPROACHING': ['警告：{name} 接近中', '警告：{name} 接近'],
+  'WARNING: ACE DETECTED': ['警告：偵測到王牌機', '警告：エース機を確認'],
+  'Show me what that machine can do!': ['讓我看看那台機體的能耐！', 'その機体の力、見せてもらおう！'],
+  'NO EFFECT': ['無效', '効果なし'],
+  'PERFECT DEFLECT': ['完美反射', 'パーフェクト反射'],
+
+  // ---- TYPHON ----
+  'CORE — EXPOSED': ['核心 — 外露', 'コア — 露出'],
+  'CORE — SHELLED': ['核心 — 裝甲覆蓋', 'コア — 装甲内'],
+  'TURRET {n}': ['砲塔 {n}', '砲塔 {n}'],
+  'KNEE PLATE {n}': ['膝部裝甲 {n}', '膝装甲 {n}'],
+  'BARRIER GENERATOR {n}': ['屏障產生器 {n}', 'バリア発生器 {n}'],
+  HULL: ['機身', '船体'],
+  "It's down! Hit the core!": ['它倒下了！攻擊核心！', '倒れた！コアを叩け！'],
+  'Barrier down! Beam weapons are live!': ['屏障解除！光束武器有效！', 'バリア消失！ビーム兵器が通る！'],
+  'BARRIER DETECTED': ['偵測到屏障', 'バリア検知'],
+  'Barrier detected, beam weapons ineffective!': ['偵測到屏障，光束武器無效！', 'バリアを検知、ビーム兵器は無効！'],
+  'CORE EXPOSED': ['核心外露', 'コア露出'],
+  'Core exposed! Everything you have!': ['核心外露！全力攻擊！', 'コア露出！全火力を叩き込め！'],
+  'CHARGED SHOT — TAKE COVER': ['蓄力砲擊 — 尋找掩體', 'チャージ砲 — 遮蔽物へ'],
+  'Vents are open — the core is exposed!': ['散熱口打開了 — 核心外露！', '排熱口が開いた — コアが露出！'],
+  'PHASE 1 — SIEGE': ['第一階段 — 攻城', 'フェーズ 1 — 攻城'],
+  'KNOCKED DOWN — CORE EXPOSED': ['擊倒 — 核心外露', 'ダウン — コア露出'],
+  'MEGA-BEAM SWEEP': ['巨型光束掃射', 'メガビーム掃射'],
+  'CHARGING — TAKE COVER OR DEFLECT': ['蓄力中 — 尋找掩體或反射', 'チャージ中 — 遮蔽か反射を'],
+  'PHASE 2 — BARRIER UP: BEAMS INEFFECTIVE': ['第二階段 — 屏障啟動：光束無效', 'フェーズ 2 — バリア展開：ビーム無効'],
+  'PHASE 2 — BARRIER DOWN': ['第二階段 — 屏障解除', 'フェーズ 2 — バリア消失'],
+  'PHASE 3 — CORE EXPOSED': ['第三階段 — 核心外露', 'フェーズ 3 — コア露出'],
+  'The ruins took it!': ['廢墟擋下來了！', '廃墟が受け止めた！'],
+};
+
+const STORAGE_KEY = 'gundam-arena.lang';
+const INDEX: Record<Lang, number> = { en: -1, zh: 0, ja: 1 };
+
+function detect(): Lang {
+  const forced = new URLSearchParams(location.search).get('lang');
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // storage unavailable
+  }
+  for (const v of [forced, stored]) if (v === 'en' || v === 'zh' || v === 'ja') return v;
+  const nav = (navigator.language || 'en').toLowerCase();
+  if (nav.startsWith('zh')) return 'zh';
+  if (nav.startsWith('ja')) return 'ja';
+  return 'en';
+}
+
+let current: Lang = detect();
+const listeners: (() => void)[] = [];
+
+export function lang(): Lang {
+  return current;
+}
+
+/** Translate an English string; `{name}` placeholders are filled from `params`. */
+export function t(text: string, params?: Record<string, string | number>): string {
+  const i = INDEX[current];
+  let out = i < 0 ? text : (DICT[text]?.[i] ?? text);
+  if (params) for (const k in params) out = out.split(`{${k}}`).join(String(params[k]));
+  return out;
+}
+
+/** Re-render every `data-i18n` element (their English text is kept on the element). */
+export function applyStatic(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((e) => {
+    if (!e.dataset.i18n) e.dataset.i18n = e.textContent ?? '';
+    e.textContent = t(e.dataset.i18n);
+  });
+  document.documentElement.lang = current === 'zh' ? 'zh-Hant' : current;
+  document.body.dataset.lang = current;
+}
+
+export function setLang(next: Lang): void {
+  if (next === current) return;
+  current = next;
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    // ignore
+  }
+  applyStatic();
+  for (const fn of listeners) fn();
+}
+
+export function onLangChange(fn: () => void): void {
+  listeners.push(fn);
+}

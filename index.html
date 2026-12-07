@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Gundam Arena</title>
   </head>
   <body>
@@ -44,7 +44,7 @@
         <circle cx="36" cy="36" r="3" fill="#44ff77" />
       </svg>
       <div id="lock-label"></div>
-      <div id="overheat-overlay" class="hidden">OVERHEAT</div>
+      <div id="overheat-overlay" class="hidden" data-i18n>OVERHEAT</div>
       <div id="warning-border" class="hidden"></div>
       <div id="warning-text" class="hidden">WARNING</div>
       <div id="damage-flash"></div>
@@ -52,10 +52,10 @@
       <div id="taunt" class="hidden"></div>
       <div id="hud-bottomleft">
         <div id="quality-text"></div>
-        <div id="webgpu-note" class="hidden">Destruction off: this browser has no WebGPU</div>
+        <div id="webgpu-note" class="hidden" data-i18n>Destruction off: this browser has no WebGPU</div>
       </div>
       <div id="crosshair" style="display:none"></div>
-      <div id="aim-hint" style="display:none">CLICK SCREEN TO AIM &amp; SHOOT</div>
+      <div id="aim-hint" style="display:none" data-i18n>CLICK SCREEN TO AIM &amp; SHOOT</div>
     </div>
     <div id="damage-numbers"></div>
     <div id="screen-flash"></div>
@@ -63,25 +63,18 @@
     <!-- Screens -->
     <div id="screen-title" class="screen">
       <h1>GUNDAM ARENA</h1>
-      <p class="subtitle">MOBILE ARMOR HUNT</p>
-      <button id="btn-start" class="big-btn">SORTIE</button>
-      <p id="touch-note" class="subtitle">This game needs a keyboard and mouse.</p>
-      <div class="controls-grid">
-        <span class="ctrl-key">LMB</span><span class="ctrl-fire">Beam rifle</span>
-        <span class="ctrl-key">RMB</span><span class="ctrl-desc">Beam saber (3-hit combo)</span>
-        <span class="ctrl-key">Q</span><span class="ctrl-desc">Bazooka</span>
-        <span class="ctrl-key">1 &ndash; 5</span><span class="ctrl-desc">Specials</span>
-        <span class="ctrl-key">W A S D</span><span class="ctrl-desc">Move</span>
-        <span class="ctrl-key">SHIFT</span><span class="ctrl-desc">Boost walk</span>
-        <span class="ctrl-key">SPACE</span><span class="ctrl-desc">Quick dash &middot; hold: boost-jump</span>
-        <span class="ctrl-key">E</span><span class="ctrl-desc">Lock-on</span>
-        <span class="ctrl-key">R</span><span class="ctrl-desc">Vent heat</span>
-        <span class="ctrl-key">TAB</span><span class="ctrl-desc">Loadout</span>
+      <p class="subtitle" data-i18n>MOBILE ARMOR HUNT</p>
+      <button id="btn-start" class="big-btn" data-i18n>SORTIE</button>
+      <p id="touch-note" class="subtitle"></p>
+      <div class="quality-row">
+        <button id="btn-title-controls" class="quality-btn kb-only" data-i18n>CONTROLS</button>
       </div>
+      <div class="controls-grid" id="title-controls"></div>
+      <div class="quality-row lang-row"></div>
     </div>
 
     <div id="screen-hangar" class="screen hidden">
-      <h2>HANGAR BRIEFING</h2>
+      <h2 data-i18n>HANGAR BRIEFING</h2>
       <div id="boss-cards" class="arena-cards"></div>
       <div id="difficulty-row" class="quality-row">
         <button class="diff-btn" data-difficulty="easy">EASY</button>
@@ -89,45 +82,49 @@
         <button class="diff-btn" data-difficulty="hard">HARD</button>
       </div>
       <p id="best-time" class="subtitle"></p>
-      <button id="btn-launch" class="big-btn">LAUNCH</button>
+      <button id="btn-launch" class="big-btn" data-i18n>LAUNCH</button>
       <div class="quality-row">
-        <button id="btn-training" class="quality-btn">TRAINING (WAVES)</button>
-        <button id="btn-hangar-loadout" class="quality-btn">LOADOUT</button>
-        <button id="btn-hangar-back" class="quality-btn">BACK</button>
+        <button id="btn-training" class="quality-btn" data-i18n>TRAINING (WAVES)</button>
+        <button id="btn-hangar-loadout" class="quality-btn" data-i18n>LOADOUT</button>
+        <button id="btn-hangar-back" class="quality-btn" data-i18n>BACK</button>
       </div>
     </div>
 
     <div id="screen-upgrade" class="screen hidden">
-      <h2>FIELD UPGRADE</h2>
-      <p class="subtitle">Select one enhancement</p>
+      <h2 data-i18n>FIELD UPGRADE</h2>
+      <p class="subtitle" data-i18n>Select one enhancement</p>
       <div id="upgrade-cards" class="arena-cards"></div>
     </div>
 
     <div id="screen-pause" class="screen hidden">
-      <h2>PAUSED</h2>
-      <button id="btn-resume" class="big-btn">RESUME</button>
-      <button id="btn-quit" class="big-btn secondary">QUIT TO HANGAR</button>
+      <h2 data-i18n>PAUSED</h2>
+      <button id="btn-resume" class="big-btn" data-i18n>RESUME</button>
+      <button id="btn-quit" class="big-btn secondary" data-i18n>QUIT TO HANGAR</button>
       <div id="settings">
-        <div class="settings-label">SETTINGS &middot; QUALITY</div>
+        <div class="settings-label" data-i18n>SETTINGS &middot; QUALITY</div>
         <div class="quality-row">
-          <button class="quality-btn" data-quality="auto">AUTO</button>
-          <button class="quality-btn" data-quality="lowest">LOWEST</button>
-          <button class="quality-btn" data-quality="low">LOW</button>
-          <button class="quality-btn" data-quality="medium">MEDIUM</button>
-          <button class="quality-btn" data-quality="high">HIGH</button>
+          <button class="quality-btn" data-quality="auto" data-i18n>AUTO</button>
+          <button class="quality-btn" data-quality="lowest" data-i18n>LOWEST</button>
+          <button class="quality-btn" data-quality="low" data-i18n>LOW</button>
+          <button class="quality-btn" data-quality="medium" data-i18n>MEDIUM</button>
+          <button class="quality-btn" data-quality="high" data-i18n>HIGH</button>
         </div>
       </div>
-      <button id="btn-pause-loadout" class="quality-btn">LOADOUT &amp; CONTROLS</button>
+      <button id="btn-pause-loadout" class="quality-btn" data-i18n>LOADOUT &amp; CONTROLS</button>
+      <div>
+        <div class="settings-label" data-i18n>LANGUAGE</div>
+        <div class="quality-row lang-row"></div>
+      </div>
     </div>
 
     <div id="screen-loadout" class="screen hidden">
-      <h2>LOADOUT</h2>
-      <p class="subtitle">Click two slots to swap their specials. Click a control, then press a key or mouse button.</p>
+      <h2 data-i18n>LOADOUT</h2>
+      <p class="subtitle"><span data-i18n>Pick two slots to swap their specials.</span><span class="kb-only" data-i18n> Click a control, then press a key or mouse button.</span></p>
       <div id="loadout-slots" class="arena-cards"></div>
       <div id="loadout-keys"></div>
       <div class="quality-row">
-        <button id="btn-loadout-reset" class="quality-btn">RESET TO DEFAULTS</button>
-        <button id="btn-loadout-close" class="quality-btn active">DONE</button>
+        <button id="btn-loadout-reset" class="quality-btn" data-i18n>RESET TO DEFAULTS</button>
+        <button id="btn-loadout-close" class="quality-btn active" data-i18n>DONE</button>
       </div>
     </div>
 
@@ -135,22 +132,22 @@
       <h2 id="result-title" class="victory">TARGET DESTROYED</h2>
       <div id="result-grade"></div>
       <div id="result-stats"></div>
-      <button id="btn-result-hangar" class="big-btn">HANGAR</button>
-      <button id="btn-result-retry" class="big-btn secondary">RETRY</button>
+      <button id="btn-result-hangar" class="big-btn" data-i18n>HANGAR</button>
+      <button id="btn-result-retry" class="big-btn secondary" data-i18n>RETRY</button>
     </div>
 
     <div id="screen-gameover" class="screen hidden">
-      <h2 class="danger">UNIT DESTROYED</h2>
+      <h2 class="danger" data-i18n>UNIT DESTROYED</h2>
       <p id="gameover-text" class="subtitle"></p>
-      <button id="btn-again-lose" class="big-btn">PLAY AGAIN</button>
-      <button id="btn-lose-hangar" class="big-btn secondary">HANGAR</button>
+      <button id="btn-again-lose" class="big-btn" data-i18n>PLAY AGAIN</button>
+      <button id="btn-lose-hangar" class="big-btn secondary" data-i18n>HANGAR</button>
     </div>
 
     <div id="screen-victory" class="screen hidden">
-      <h2 class="victory">MISSION COMPLETE</h2>
+      <h2 class="victory" data-i18n>MISSION COMPLETE</h2>
       <p id="score-text" class="subtitle"></p>
-      <button id="btn-again-win" class="big-btn">PLAY AGAIN</button>
-      <button id="btn-win-hangar" class="big-btn secondary">HANGAR</button>
+      <button id="btn-again-win" class="big-btn" data-i18n>PLAY AGAIN</button>
+      <button id="btn-win-hangar" class="big-btn secondary" data-i18n>HANGAR</button>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

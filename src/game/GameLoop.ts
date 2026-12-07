@@ -8,6 +8,8 @@ import { Enemy, EnemyKind, Health, PlayerTag, Transform, Velocity, type EnemyKin
 import { CONST } from './constants';
 import { ARENA_GRAVITY, buildDesertArena } from '../arena/DesertArena';
 import { Quality, type QualityMode } from '../render/quality';
+import { TouchControls } from '../ui/TouchControls';
+import { applyStatic, onLangChange, t } from '../i18n';
 import { Fx } from '../render/Fx';
 import { BOSSES } from '../boss';
 import { SuitRig } from '../player/SuitRig';
@@ -17,7 +19,7 @@ import { rollUpgrades } from './upgrades';
 import { Input } from '../systems/input';
 import { Bindings, SPECIALS, keyLabel } from '../systems/bindings';
 import { HUD } from '../ui/HUD';
-import { renderHangar, renderLoadout, showResult } from '../ui/Menus';
+import { renderHangar, renderLangRows, renderLoadout, renderTitleControls, showResult } from '../ui/Menus';
 import { SFX } from '../audio/sfx';
 import { Music } from '../audio/music';
 import { Vfx, renderSystem, spawnExplosion } from '../systems/render';
@@ -105,9 +107,12 @@ export class GameLoop {
   // debug: autopilot and fast-forward
   private bot: Bot | null = null;
   private simSpeed = 1;
+  // touch devices: on-screen controls, and the lock-on re-acquires by itself
+  private touch: TouchControls | null = null;
+  private autoLockTimer = 0;
 
   constructor(scene: SceneManager) {
-    const quality = new Quality();
+    const quality = new Quality(Input.detectTouch());
     const bindings = new Bindings();
     this.g = {
       world: createWorld(),
@@ -144,6 +149,19 @@ export class GameLoop {
       this.g.arena?.applyQuality(tier);
       this.refreshQualityUi();
     };
+    if (this.g.input.touch) {
+      this.touch = new TouchControls(this.g.input, bindings, () => {
+        if ((this.g.state === 'playing' || this.g.state === 'cleared') && !this.trailer) this.pause();
+      });
+      // the app going to the background must not leave the fight running
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && (this.g.state === 'playing' || this.g.state === 'cleared')) this.pause();
+      });
+    }
+    applyStatic();
+    renderLangRows();
+    renderTitleControls(bindings, this.g.input.touch);
+    onLangChange(() => this.refreshText());
     this.wireUi();
     this.setupPreview();
     this.refreshQualityUi();
@@ -190,9 +208,20 @@ export class GameLoop {
     cam.lookAt(-3.7, 0.1, 0.9);
   }
 
+  /** Language changed, or keys were rebound: redraw every piece of generated text. */
+  private refreshText(): void {
+    const g = this.g;
+    renderLangRows();
+    renderTitleControls(g.bindings, g.input.touch);
+    this.refreshQualityUi();
+    this.refreshSlots();
+    if (g.state === 'hangar') this.showHangar();
+    if (g.state === 'loadout') renderLoadout(g.bindings, g.input, () => this.refreshSlots());
+  }
+
   private refreshQualityUi(): void {
     const q = this.g.quality;
-    this.g.hud.setQuality(q.hudText(), q.mode, this.g.scene.isWebGPU);
+    this.g.hud.setQuality(this.touch ? q.shortText() : q.hudText(), q.mode, this.g.scene.isWebGPU);
   }
 
   private refreshSlots(): void {
@@ -235,6 +264,7 @@ export class GameLoop {
     if (g.state === 'paused') g.hud.showScreen('pause');
     else if (g.state === 'hangar') this.showHangar();
     else g.hud.showScreen('title');
+    renderTitleControls(g.bindings, g.input.touch); // keys may have been rebound
   }
 
   private wireUi(): void {
@@ -250,9 +280,19 @@ export class GameLoop {
         this.showHangar();
       });
     });
-    on('btn-launch', () => this.startRun('boss'));
-    on('btn-training', () => this.startRun('training'));
+    on('btn-launch', () => {
+      this.touch?.enterImmersive();
+      this.startRun('boss');
+    });
+    on('btn-training', () => {
+      this.touch?.enterImmersive();
+      this.startRun('training');
+    });
     on('btn-hangar-loadout', () => this.openLoadout());
+    on('btn-title-controls', () => {
+      void g.sfx.init();
+      this.openLoadout();
+    });
     on('btn-hangar-back', () => {
       g.state = 'title';
       g.hud.showScreen('title');
@@ -336,7 +376,7 @@ export class GameLoop {
     g.music.start(1);
     if (mode === 'boss') {
       g.boss = card!.create!(g);
-      g.hud.showWarning(`WARNING: ${g.boss.name} APPROACHING`, 3200);
+      g.hud.showWarning(t('WARNING: {name} APPROACHING', { name: g.boss.name }), 3200);
     } else {
       this.nextWave();
     }
@@ -377,10 +417,10 @@ export class GameLoop {
       spawnEnemy(g, kind, new THREE.Vector3(x, g.arena!.groundHeight(x, z) + 2.2, z));
     });
     if (g.wave === 5) {
-      g.hud.showWarning('WARNING: ACE DETECTED');
-      g.hud.showTaunt('Show me what that machine can do!');
+      g.hud.showWarning(t('WARNING: ACE DETECTED'));
+      g.hud.showTaunt(t('Show me what that machine can do!'));
     } else {
-      g.hud.showBanner(`WAVE ${g.wave}`, 1600);
+      g.hud.showBanner(t('WAVE {n}', { n: g.wave }), 1600);
     }
   }
 
@@ -407,7 +447,7 @@ export class GameLoop {
     g.input.releaseLock();
     const cards = rollUpgrades(g);
     g.hud.showUpgrades(
-      cards.map((c) => ({ id: c.id, name: c.name, desc: c.desc })),
+      cards.map((c) => ({ id: c.id, name: t(c.name), desc: t(c.desc) })),
       (id) => {
         const def = cards.find((c) => c.id === id)!;
         def.apply(g);
@@ -432,7 +472,7 @@ export class GameLoop {
     g.hud.setHudVisible(false);
     const timeBonus = Math.max(0, 3000 - Math.floor(g.elapsed) * 10);
     const total = g.kills * 100 + timeBonus;
-    g.hud.setScoreText(`SCORE: ${total}  (${g.kills} kills x 100 + time bonus ${timeBonus} — ${Math.floor(g.elapsed)}s)`);
+    g.hud.setScoreText(t('SCORE: {total}  ({kills} kills x 100 + time bonus {bonus} — {time}s)', { total, kills: g.kills, bonus: timeBonus, time: Math.floor(g.elapsed) }));
     g.hud.showScreen('victory');
   }
 
@@ -461,8 +501,8 @@ export class GameLoop {
     g.hud.setHudVisible(false);
     g.hud.setGameOverText(
       g.mode === 'boss' && g.boss
-        ? `${g.boss.name} at ${Math.ceil((g.boss.hp / g.boss.hpMax) * 100)}% — phase ${g.boss.phase}`
-        : `Wave ${g.wave} — ${g.kills} enemies destroyed`,
+        ? t('{name} at {pct}% — phase {phase}', { name: g.boss.name, pct: Math.ceil((g.boss.hp / g.boss.hpMax) * 100), phase: g.boss.phase })
+        : t('Wave {wave} — {kills} enemies destroyed', { wave: g.wave, kills: g.kills }),
     );
     g.hud.showScreen('gameover');
   }
@@ -517,7 +557,7 @@ export class GameLoop {
     if (g.state === 'playing' && enemyQuery(g.world).length === 0) {
       g.state = 'cleared';
       g.clearTimer = 3;
-      g.hud.showBanner('WAVE CLEARED', 2600);
+      g.hud.showBanner(t('WAVE CLEARED'), 2600);
       g.sfx.play('waveclear');
     } else if (g.state === 'cleared') {
       g.clearTimer -= dt;
@@ -566,6 +606,17 @@ export class GameLoop {
   private update(frameDt: number, rawDt: number): void {
     const g = this.g;
     const inCombat = g.state === 'playing' || g.state === 'cleared';
+
+    if (this.touch) {
+      this.touch.setActive(inCombat && !this.trailer);
+      // no spare finger for a lock key: pick up a target whenever there is none
+      this.autoLockTimer -= frameDt;
+      if (inCombat && g.player.lock < 0 && this.autoLockTimer <= 0) {
+        this.autoLockTimer = 0.7;
+        g.input.inject(g.bindings.keys.lock, true);
+        g.input.inject(g.bindings.keys.lock, false);
+      }
+    }
 
     if (inCombat) {
       if (g.input.wasPressed('F9')) this.toggleTrailer();
@@ -627,11 +678,11 @@ export class GameLoop {
     const g = this.g;
     const P = g.player;
     let status = '';
-    if (P.venting > 0) status = 'VENTING';
-    else if (P.overheat > 0) status = 'WEAPONS LOCKED';
-    else if (P.megaCharge >= 0) status = `CHARGING ${Math.round((P.megaCharge / CONST.specials.megabeam.charge) * 100)}%`;
-    else if (P.overload > 0) status = `OVERLOAD ${P.overload.toFixed(1)}`;
-    else if (P.shieldUp > 0) status = P.shieldPerfect > 0 ? 'DEFLECT' : 'GUARD';
+    if (P.venting > 0) status = t('VENTING');
+    else if (P.overheat > 0) status = t('WEAPONS LOCKED');
+    else if (P.megaCharge >= 0) status = t('CHARGING {pct}%', { pct: Math.round((P.megaCharge / CONST.specials.megabeam.charge) * 100) });
+    else if (P.overload > 0) status = t('OVERLOAD {t}', { t: P.overload.toFixed(1) });
+    else if (P.shieldUp > 0) status = P.shieldPerfect > 0 ? t('DEFLECT') : t('GUARD');
     g.hud.update({
       hp: Health.hp[P.eid],
       hpMax: Health.max[P.eid],
@@ -653,8 +704,8 @@ export class GameLoop {
           (id === 'shield' && P.shieldUp > 0),
         meter: id === 'overload' ? P.ult / 100 : 0,
       })),
-      topLine: g.mode === 'training' ? `WAVE ${Math.max(1, g.wave)}/5` : '',
-      subLine: g.mode === 'training' ? `ENEMIES: ${enemyQuery(g.world).length}` : '',
+      topLine: g.mode === 'training' ? t('WAVE {a}/{b}', { a: Math.max(1, g.wave), b: 5 }) : '',
+      subLine: g.mode === 'training' ? t('ENEMIES: {n}', { n: enemyQuery(g.world).length }) : '',
     });
     if (lockPos) {
       const s = g.scene.worldToScreen(lockPos);
@@ -693,6 +744,8 @@ export class GameLoop {
         return {
           state: g.state,
           mode: g.mode,
+          touch: this.touch ? { ...this.touch.stick } : null,
+          camYaw: g.scene.camYaw,
           music: g.music.debug(),
           difficulty: g.difficulty,
           elapsed: g.elapsed,

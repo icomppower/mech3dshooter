@@ -5,6 +5,7 @@
 //   3 Exposed core shell open, speeds up, full-screen charged shot
 // Weak points: core (x2 when exposed), turrets, knee plates (break two for a
 // knockdown), barrier generators. All numbers come from CONST.boss.typhon.
+import { t as tr } from '../i18n';
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { addComponent, addEntity, hasComponent, removeEntity } from 'bitecs';
@@ -252,11 +253,11 @@ export class Typhon implements BossLike {
   label(eid: number): string {
     const p = this.parts.get(eid);
     if (!p) return '';
-    if (p.kind === 'core') return this.exposed ? 'CORE — EXPOSED' : 'CORE — SHELLED';
-    if (p.kind === 'turret') return `TURRET ${p.index + 1}`;
-    if (p.kind === 'knee') return `KNEE PLATE ${p.index + 1}`;
-    if (p.kind === 'gen') return `BARRIER GENERATOR ${p.index + 1}`;
-    return 'HULL';
+    if (p.kind === 'core') return this.exposed ? tr('CORE — EXPOSED') : tr('CORE — SHELLED');
+    if (p.kind === 'turret') return tr('TURRET {n}', { n: p.index + 1 });
+    if (p.kind === 'knee') return tr('KNEE PLATE {n}', { n: p.index + 1 });
+    if (p.kind === 'gen') return tr('BARRIER GENERATOR {n}', { n: p.index + 1 });
+    return tr('HULL');
   }
 
   lockTargets(): number[] {
@@ -365,7 +366,7 @@ export class Typhon implements BossLike {
       if (this.kneesBroken >= this.S.knee.toKnockdown && this.action !== 'knockdown' && this.action !== 'dying') {
         this.setAction('knockdown');
         this.heightTarget = 15;
-        g.hud.showTaunt("It's down! Hit the core!", 3000);
+        g.hud.showTaunt(tr("It's down! Hit the core!"), 3000);
         g.sfx.play('stomp');
         g.fx.shake(0.6);
       }
@@ -383,7 +384,7 @@ export class Typhon implements BossLike {
     this.g.sfx.stop('barrier');
     if (stagger) {
       this.setAction('stagger');
-      this.g.hud.showTaunt('Barrier down! Beam weapons are live!', 3000);
+      this.g.hud.showTaunt(tr('Barrier down! Beam weapons are live!'), 3000);
       this.g.fx.flash(0.3, 0.3);
     }
   }
@@ -408,8 +409,8 @@ export class Typhon implements BossLike {
       this.barrier.visible = this.barrierUp;
       g.sfx.loop('barrier', this.barrierUp, 0.45);
       this.stompTimer = 5;
-      g.hud.showWarning('BARRIER DETECTED', 3000);
-      g.hud.showTaunt('Barrier detected, beam weapons ineffective!', 4000);
+      g.hud.showWarning(tr('BARRIER DETECTED'), 3000);
+      g.hud.showTaunt(tr('Barrier detected, beam weapons ineffective!'), 4000);
       g.sfx.play('alarm');
       // escort drones launch from the deck
       const top = this.body.getWorldPosition(new THREE.Vector3());
@@ -422,8 +423,8 @@ export class Typhon implements BossLike {
       if (this.barrierUp) this.dropBarrier(false);
       this.chargedTimer = 9;
       this.sweepTimer = Math.min(this.sweepTimer, 6);
-      g.hud.showWarning('CORE EXPOSED', 3000);
-      g.hud.showTaunt('Core exposed! Everything you have!', 4000);
+      g.hud.showWarning(tr('CORE EXPOSED'), 3000);
+      g.hud.showTaunt(tr('Core exposed! Everything you have!'), 4000);
       g.sfx.play('groan');
       g.fx.shake(0.5);
     }
@@ -442,7 +443,7 @@ export class Typhon implements BossLike {
     g.player.lock = -1;
     this.heightTarget = 12;
     g.sfx.play('groan');
-    g.hud.showBanner(`${this.name} DESTROYED`, 4000);
+    g.hud.showBanner(tr('{name} DESTROYED', { name: this.name }), 4000);
   }
 
   private toPlayer(out: THREE.Vector3): THREE.Vector3 {
@@ -480,7 +481,7 @@ export class Typhon implements BossLike {
       if (this.phase === 3 && this.chargedTimer <= 0) {
         this.chargedTimer = S.charged.interval;
         this.setAction('chargeWarn');
-        g.hud.showWarning('CHARGED SHOT — TAKE COVER', S.charged.telegraph * tele * 1000);
+        g.hud.showWarning(tr('CHARGED SHOT — TAKE COVER'), S.charged.telegraph * tele * 1000);
         g.sfx.play('alarm');
       } else if (this.phase !== 2 && this.sweepTimer <= 0) {
         this.sweepTimer = S.sweep.interval * (1 - rage * 0.3);
@@ -521,7 +522,7 @@ export class Typhon implements BossLike {
         if (t >= 1) {
           this.setAction('idle');
           this.exposeTimer = S.sweep.exposeTime;
-          g.hud.showTaunt('Vents are open — the core is exposed!', 2500);
+          g.hud.showTaunt(tr('Vents are open — the core is exposed!'), 2500);
         }
         break;
       }
@@ -695,15 +696,15 @@ export class Typhon implements BossLike {
     this.pose(dt);
 
     // ---- HUD ----
-    let status = 'PHASE 1 — SIEGE';
+    let status = tr('PHASE 1 — SIEGE');
     if (this.dead) status = '';
-    else if (this.action === 'knockdown') status = 'KNOCKED DOWN — CORE EXPOSED';
-    else if (this.action === 'sweepWarn' || this.action === 'sweep') status = 'MEGA-BEAM SWEEP';
-    else if (this.action === 'chargeWarn') status = 'CHARGING — TAKE COVER OR DEFLECT';
-    else if (this.barrierUp) status = 'PHASE 2 — BARRIER UP: BEAMS INEFFECTIVE';
-    else if (this.phase === 2) status = 'PHASE 2 — BARRIER DOWN';
-    else if (this.phase === 3) status = 'PHASE 3 — CORE EXPOSED';
-    else if (this.exposed) status = 'CORE EXPOSED';
+    else if (this.action === 'knockdown') status = tr('KNOCKED DOWN — CORE EXPOSED');
+    else if (this.action === 'sweepWarn' || this.action === 'sweep') status = tr('MEGA-BEAM SWEEP');
+    else if (this.action === 'chargeWarn') status = tr('CHARGING — TAKE COVER OR DEFLECT');
+    else if (this.barrierUp) status = tr('PHASE 2 — BARRIER UP: BEAMS INEFFECTIVE');
+    else if (this.phase === 2) status = tr('PHASE 2 — BARRIER DOWN');
+    else if (this.phase === 3) status = tr('PHASE 3 — CORE EXPOSED');
+    else if (this.exposed) status = tr('CORE EXPOSED');
     g.hud.setBoss({ name: this.name, hp: this.hp / this.hpMax, status, marks: [S.phase2, S.phase3] });
   }
 
@@ -808,7 +809,7 @@ export class Typhon implements BossLike {
     if (covered) {
       // whatever you hid behind does not survive it
       g.arena?.damageRuinCollider(blocker, 99999, from);
-      g.hud.showTaunt('The ruins took it!', 2000);
+      g.hud.showTaunt(tr('The ruins took it!'), 2000);
     } else if (g.player.shieldPerfect > 0) {
       // perfect deflect: the shot goes straight back into the core
       spawnBeamFlash(g, to, from, 3, 0x7fd8ff, 0.7);
@@ -817,7 +818,7 @@ export class Typhon implements BossLike {
       g.player.damageDealt += S.deflectDamage * g.difficulty.playerDamage;
       g.fx.damageNumber(from, S.deflectDamage * g.difficulty.playerDamage, true);
       g.fx.hitStop(4);
-      g.hud.showBanner('PERFECT DEFLECT', 1600);
+      g.hud.showBanner(tr('PERFECT DEFLECT'), 1600);
       if (this.hp <= 0) this.die();
     } else {
       damagePlayer(g, S.damage, true, true);

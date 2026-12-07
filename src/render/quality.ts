@@ -1,6 +1,8 @@
 // Quality tiers. The tier is auto-picked by sampling FPS over the first
 // seconds of a fight unless the player pinned one in Settings.
 
+import { t } from '../i18n';
+
 export type TierName = 'lowest' | 'low' | 'medium' | 'high';
 export type QualityMode = TierName | 'auto';
 
@@ -69,8 +71,13 @@ export class Quality {
   private t = 0;
   private dts: number[] = [];
   private window = FIRST_WINDOW;
+  /** Where auto mode starts measuring from; it only ever steps down. */
+  private autoStart: Tier = TIERS.high;
 
-  constructor() {
+  constructor(touch = false) {
+    // a phone starts low: the top tiers can stall it before the first sample lands
+    if (touch) this.autoStart = TIERS.low;
+    this.tier = this.autoStart;
     let stored: string | null = null;
     try {
       stored = localStorage.getItem(STORAGE_KEY);
@@ -97,7 +104,7 @@ export class Quality {
     if (mode === 'auto') {
       this.settled = false;
       this.restartSampling(FIRST_WINDOW);
-      this.apply(TIERS.high);
+      this.apply(this.autoStart);
     } else {
       this.settled = true;
       this.apply(TIERS[mode]);
@@ -132,8 +139,13 @@ export class Quality {
   }
 
   hudText(): string {
-    const suffix = this.mode === 'auto' && !this.settled ? ' (measuring…)' : '';
-    return `Quality: ${this.tier.label}${suffix} — change in Settings (ESC)`;
+    const suffix = this.mode === 'auto' && !this.settled ? t(' (measuring…)') : '';
+    return t('Quality: {tier}{suffix} — change in Settings (ESC)', { tier: t(this.tier.label), suffix });
+  }
+
+  /** Short form for the pause menu on touch devices. */
+  shortText(): string {
+    return t('Quality: {tier}', { tier: t(this.tier.label) + (this.mode === 'auto' ? t(' (auto)') : '') });
   }
 
   private restartSampling(window: number): void {

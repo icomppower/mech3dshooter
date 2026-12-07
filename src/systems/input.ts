@@ -13,8 +13,16 @@ export class Input {
   forceLocked = false;
   /** When set, the next key/button goes here instead of the game (rebinding). */
   private capture: ((code: string) => void) | null = null;
+  /** Touch-first device: on-screen controls drive the game, pointer lock is never requested. */
+  readonly touch = Input.detectTouch();
 
   private el: HTMLElement;
+
+  static detectTouch(): boolean {
+    const forced = new URLSearchParams(location.search).get('touch');
+    if (forced !== null) return forced !== '0';
+    return window.matchMedia?.('(pointer: coarse)').matches === true;
+  }
 
   constructor(el: HTMLElement, readonly bindings: Bindings) {
     this.el = el;
@@ -65,15 +73,28 @@ export class Input {
   }
 
   requestLock(): void {
-    if (document.pointerLockElement !== this.el) void this.el.requestPointerLock();
+    if (this.touch || document.pointerLockElement === this.el) return;
+    try {
+      // older engines return nothing, newer ones a promise that may reject
+      const p = this.el.requestPointerLock?.() as Promise<void> | undefined;
+      p?.catch?.(() => undefined);
+    } catch {
+      // no pointer lock here: the aim hint stays up
+    }
   }
 
   releaseLock(): void {
-    if (document.pointerLockElement === this.el) document.exitPointerLock();
+    if (document.pointerLockElement === this.el) document.exitPointerLock?.();
   }
 
   get locked(): boolean {
-    return this.forceLocked || document.pointerLockElement === this.el;
+    return this.forceLocked || this.touch || document.pointerLockElement === this.el;
+  }
+
+  /** Touch look-drag, in mouse-pixel units. */
+  addLook(dx: number, dy: number): void {
+    this.mouseDX += dx;
+    this.mouseDY += dy;
   }
 
   /** Debug/autopilot: synthesize a key or mouse-button state. */

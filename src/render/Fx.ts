@@ -1,6 +1,7 @@
 // Game-feel feedback hub: ground scorches, smoke, cover damage, damage
 // numbers, camera shake, hit-stop and full-screen flashes all go through here
 // so gameplay code stays unaware of how they are drawn.
+import { t } from '../i18n';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { ArenaInfo } from '../arena/DesertArena';
@@ -107,7 +108,7 @@ export class Fx {
     n.pos.y += 1 + Math.random();
     n.age = 0;
     n.live = true;
-    n.el.textContent = amount <= 0 ? 'NO EFFECT' : String(Math.round(amount));
+    n.el.textContent = amount <= 0 ? t('NO EFFECT') : String(Math.round(amount));
     n.el.className = `dmg${weak ? ' weak' : ''}${amount <= 0 ? ' zero' : ''}`;
     n.el.style.display = 'block';
   }

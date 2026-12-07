@@ -1,5 +1,6 @@
 // The five specials on slots 1-5: missile pod, remote drones, charged
 // mega-beam, shield deflect and the Overload burst.
+import { t } from '../i18n';
 import * as THREE from 'three/webgpu';
 import { hasComponent } from 'bitecs';
 import { DamageType, Hittable, Transform } from '../components';
@@ -189,7 +190,7 @@ export function specialsSystem(g: Game, dt: number, canFire: boolean): void {
         P.overload = S.overload.duration;
         P.heat = 0;
         P.overheat = 0;
-        g.hud.showBanner('OVERLOAD', 1200);
+        g.hud.showBanner(t('OVERLOAD'), 1200);
         g.fx.flash(0.35, 0.4);
         g.sfx.play('waveclear', 0.8);
         break;

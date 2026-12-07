@@ -1,5 +1,7 @@
 // In-fight HUD: pure DOM over the overlays in index.html.
 
+import { t } from '../i18n';
+
 export interface SlotView {
   /** 0 = ready .. 1 = just used. */
   cooldown: number;
@@ -197,8 +199,8 @@ export class HUD {
     this.tauntTimer = setTimeout(() => this.taunt.classList.add('hidden'), ms);
   }
 
-  showWarning(text = 'WARNING', ms = 3500): void {
-    this.warningText.textContent = text;
+  showWarning(text = '', ms = 3500): void {
+    this.warningText.textContent = text || t('WARNING');
     this.warningBorder.classList.remove('hidden');
     this.warningText.classList.remove('hidden');
     if (this.warnTimer) clearTimeout(this.warnTimer);
