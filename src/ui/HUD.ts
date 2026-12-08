@@ -42,9 +42,18 @@ export interface UpgradeCard {
   desc: string;
 }
 
-export type ScreenName = 'title' | 'hangar' | 'upgrade' | 'pause' | 'loadout' | 'result' | 'gameover' | 'victory';
+export type ScreenName = 'title' | 'hangar' | 'upgrade' | 'pause' | 'loadout' | 'result' | 'gameover' | 'victory' | 'stage';
 
-const SCREENS: ScreenName[] = ['title', 'hangar', 'upgrade', 'pause', 'loadout', 'result', 'gameover', 'victory'];
+export interface CampaignView {
+  ko: number;
+  gear: { armor: number; rifle: number; cannon: number; saber: number };
+  /** Seconds of Fury left. */
+  fury: number;
+  /** Bearing (0 = ahead) and distance to the objective. */
+  arrow: { angle: number; dist: number } | null;
+}
+
+const SCREENS: ScreenName[] = ['title', 'hangar', 'upgrade', 'pause', 'loadout', 'result', 'gameover', 'victory', 'stage'];
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -76,6 +85,15 @@ export class HUD {
   private bossName = el('boss-name');
   private bossStatus = el('boss-status');
   private bossMarks = el('boss-marks');
+  private campaignPanel = el('campaign-panel');
+  private koNum = el('ko-num');
+  private gearText = el('gear-text');
+  private feedEl = el('pickup-feed');
+  private objective = el('objective');
+  private objectiveArrow = el('objective-arrow');
+  private objectiveDist = el('objective-dist');
+  private koShown = -1;
+  private gearKey = '';
   private pipFills: HTMLElement[] = [];
   private slotEls: { root: HTMLElement; cd: HTMLElement; meter: HTMLElement }[] = [];
   private marksKey = '';
@@ -158,6 +176,51 @@ export class HUD {
       this.marksKey = key;
       this.bossMarks.innerHTML = view.marks.map((m) => `<i style="left:${m * 100}%"></i>`).join('');
     }
+  }
+
+  /** Campaign readouts: K.O. count, gear levels, the arrow to the objective. Null hides them. */
+  setCampaign(view: CampaignView | null): void {
+    this.campaignPanel.classList.toggle('hidden', view === null);
+    if (!view) {
+      this.objective.classList.add('hidden');
+      this.feedEl.innerHTML = '';
+      this.koShown = -1;
+      this.gearKey = '';
+      return;
+    }
+    if (view.ko !== this.koShown) {
+      this.koShown = view.ko;
+      this.koNum.textContent = String(view.ko);
+      // restart the pop
+      this.koNum.classList.remove('pop');
+      void this.koNum.offsetWidth;
+      this.koNum.classList.add('pop');
+    }
+    const G = view.gear;
+    const fury = view.fury > 0 ? Math.ceil(view.fury) : 0;
+    const key = `${G.armor},${G.rifle},${G.cannon},${G.saber},${fury}`;
+    if (key !== this.gearKey) {
+      this.gearKey = key;
+      this.gearText.innerHTML =
+        `<span class="g-armor">${t('ARMOR')} ${G.armor}</span><span class="g-rifle">${t('RIFLE')} ${G.rifle}</span>` +
+        `<span class="g-cannon">${t('CANNON')} ${G.cannon}</span><span class="g-saber">${t('SABER')} ${G.saber}</span>` +
+        (fury > 0 ? `<span class="g-fury">${t('FURY')} ${fury}</span>` : '');
+    }
+    this.objective.classList.toggle('hidden', view.arrow === null);
+    if (view.arrow) {
+      this.objectiveArrow.style.transform = `rotate(${view.arrow.angle}rad)`;
+      this.objectiveDist.textContent = `${Math.round(view.arrow.dist)} m`;
+    }
+  }
+
+  /** One line in the pickup feed; fades on its own. */
+  feed(text: string, kind: string): void {
+    const line = document.createElement('div');
+    line.className = `feed-line g-${kind}`;
+    line.textContent = text;
+    this.feedEl.prepend(line);
+    while (this.feedEl.children.length > 4) this.feedEl.lastElementChild?.remove();
+    setTimeout(() => line.remove(), 2600);
   }
 
   /** Quality line on the HUD, the Settings buttons, and the no-WebGPU note. */

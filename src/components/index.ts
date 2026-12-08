@@ -49,6 +49,9 @@ export const Hittable = defineComponent({
   yOff: Types.f32, // aim point above Transform.y
 });
 
+/** Campaign foot soldier: moved and drawn by the Horde, not by physics or the enemy AI. */
+export const Grunt = defineComponent({ kind: Types.ui8 });
+
 export const DamageType = { Beam: 0, Explosive: 1, Saber: 2 } as const;
 export type DamageTypeId = (typeof DamageType)[keyof typeof DamageType];
 

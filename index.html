@@ -32,6 +32,12 @@
       <div id="hud-topcenter">
         <div id="wave-text"></div>
         <div id="enemy-text"></div>
+        <div id="objective" class="hidden"><span id="objective-arrow">&#9650;</span><span id="objective-dist"></span></div>
+      </div>
+      <div id="campaign-panel" class="hidden">
+        <div id="ko-count"><b id="ko-num">0</b> <span data-i18n>K.O.</span></div>
+        <div id="gear-text"></div>
+        <div id="pickup-feed"></div>
       </div>
       <div id="boss-bar" class="hidden">
         <div id="boss-name">TYPHON</div>
@@ -84,8 +90,12 @@
         <button class="diff-btn" data-difficulty="hard">HARD</button>
       </div>
       <p id="best-time" class="subtitle"></p>
-      <button id="btn-launch" class="big-btn" data-i18n>LAUNCH</button>
+      <div class="launch-row">
+        <button id="btn-launch" class="big-btn" data-i18n>LAUNCH</button>
+        <button id="btn-campaign" class="big-btn campaign">CAMPAIGN</button>
+      </div>
       <div class="quality-row">
+        <button id="btn-campaign-new" class="quality-btn hidden" data-i18n>NEW CAMPAIGN</button>
         <button id="btn-training" class="quality-btn" data-i18n>TRAINING (WAVES)</button>
         <button id="btn-hangar-loadout" class="quality-btn" data-i18n>LOADOUT</button>
         <button id="btn-hangar-back" class="quality-btn" data-i18n>BACK</button>
@@ -136,6 +146,13 @@
       <div id="result-stats"></div>
       <button id="btn-result-hangar" class="big-btn" data-i18n>HANGAR</button>
       <button id="btn-result-retry" class="big-btn secondary" data-i18n>RETRY</button>
+    </div>
+
+    <div id="screen-stage" class="screen hidden">
+      <h2 id="stage-title" class="victory">STAGE CLEARED</h2>
+      <div id="stage-stats"></div>
+      <button id="btn-stage-next" class="big-btn"><span id="stage-next">NEXT STAGE</span></button>
+      <button id="btn-stage-hangar" class="big-btn secondary" data-i18n>HANGAR</button>
     </div>
 
     <div id="screen-gameover" class="screen hidden">

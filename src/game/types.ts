@@ -13,6 +13,8 @@ import type { Quality } from '../render/quality';
 import type { Fx } from '../render/Fx';
 import type { SuitRig } from '../player/SuitRig';
 import type { DamageTypeId } from '../components';
+import type { Horde } from '../campaign/Horde';
+import type { Campaign } from '../campaign/Campaign';
 
 export type GameState =
   | 'title'
@@ -23,10 +25,11 @@ export type GameState =
   | 'paused'
   | 'loadout'
   | 'result'
+  | 'stage'
   | 'gameover'
   | 'victory';
 
-export type Mode = 'boss' | 'training';
+export type Mode = 'boss' | 'training' | 'campaign';
 export type DifficultyId = 'easy' | 'normal' | 'hard';
 
 export interface Difficulty {
@@ -65,6 +68,14 @@ export interface Upgrades {
   boostMax: number;
   lockRange: number;
   burst: boolean;
+  bazookaDmg: number;
+  saberDmg: number;
+  saberRange: number;
+  splash: number;
+  /** Multiplier on all damage the player deals (timed power-up). */
+  power: number;
+  /** Multiplier on damage the player takes (armor plates). */
+  armor: number;
 }
 
 export interface PlayerState {
@@ -129,6 +140,8 @@ export interface Game {
   mode: Mode;
   difficulty: Difficulty;
   boss: BossLike | null;
+  horde: Horde | null;
+  campaign: Campaign | null;
   wave: number;
   kills: number;
   score: number;

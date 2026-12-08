@@ -30,6 +30,9 @@ import { resetSpecials, specialCooldown, specialReady } from '../systems/special
 import { aiSystem } from '../systems/ai';
 import { physicsSystem } from '../systems/physics';
 import { Bot } from '../debug/bot';
+import { Campaign, STAGES, loadProfile, newProfile, saveProfile } from '../campaign/Campaign';
+import type { PickupType } from '../campaign/Pickups';
+import { formatTime } from '../ui/Menus';
 import type { DifficultyId, Game, GameState, Mode, PlayerState, Upgrades } from './types';
 
 const WAVES: EnemyKindId[][] = [
@@ -86,7 +89,7 @@ function freshPlayerState(): PlayerState {
 }
 
 function freshUpgrades(): Upgrades {
-  return { rifleDmg: 1, speed: 1, boostMax: 1, lockRange: 1, burst: false };
+  return { rifleDmg: 1, speed: 1, boostMax: 1, lockRange: 1, burst: false, bazookaDmg: 1, saberDmg: 1, saberRange: 1, splash: 1, power: 1, armor: 1 };
 }
 
 export class GameLoop {
@@ -139,6 +142,8 @@ export class GameLoop {
       mode: 'training',
       difficulty: { id: 'normal', ...CONST.boss.typhon.difficulty.normal },
       boss: null,
+      horde: null,
+      campaign: null,
       wave: 0,
       kills: 0,
       score: 0,
@@ -269,6 +274,9 @@ export class GameLoop {
       }
       this.showHangar();
     });
+    const saved = loadProfile();
+    document.getElementById('btn-campaign')!.textContent = saved && saved.stage > 0 ? t('CONTINUE CAMPAIGN · STAGE {n}', { n: saved.stage + 1 }) : t('CAMPAIGN');
+    document.getElementById('btn-campaign-new')!.classList.toggle('hidden', !(saved && saved.stage > 0));
     g.hud.showScreen('hangar');
   }
 
@@ -309,6 +317,17 @@ export class GameLoop {
       this.touch?.enterImmersive();
       this.startRun('boss');
     });
+    on('btn-campaign', () => {
+      this.touch?.enterImmersive();
+      this.startRun('campaign');
+    });
+    on('btn-campaign-new', () => {
+      saveProfile(null);
+      this.touch?.enterImmersive();
+      this.startRun('campaign');
+    });
+    on('btn-stage-next', () => this.startRun('campaign'));
+    on('btn-stage-hangar', () => this.showHangar());
     on('btn-training', () => {
       this.touch?.enterImmersive();
       this.startRun('training');
@@ -341,7 +360,7 @@ export class GameLoop {
     on('btn-result-retry', () => this.startRun('boss'));
     on('btn-again-lose', () => this.startRun(g.mode));
     on('btn-lose-hangar', () => this.showHangar());
-    on('btn-again-win', () => this.startRun('training'));
+    on('btn-again-win', () => this.startRun(g.mode === 'campaign' ? 'campaign' : 'training'));
     on('btn-win-hangar', () => this.showHangar());
     g.input.onLockLost = () => {
       if ((g.state === 'playing' || g.state === 'cleared') && !this.trailer) this.pause();
@@ -358,6 +377,10 @@ export class GameLoop {
     this.preview = null; // lived in the old scene; newScene() below replaces it
     g.boss?.dispose();
     g.boss = null;
+    g.campaign?.dispose();
+    g.campaign = null;
+    g.horde = null;
+    g.hud.setCampaign(null);
     resetSpecials(g);
     g.arena?.dispose();
     g.phys.free();
@@ -381,7 +404,7 @@ export class GameLoop {
     g.taken.clear();
     g.mode = mode;
     g.difficulty =
-      mode === 'boss'
+      mode !== 'training'
         ? { id: this.difficultyId, ...CONST.boss.typhon.difficulty[this.difficultyId] }
         : { id: 'hard', bossDamage: 1, playerDamage: 1, telegraph: 1 };
     g.wave = 0;
@@ -405,6 +428,9 @@ export class GameLoop {
     if (mode === 'boss') {
       g.boss = card!.create!(g);
       g.hud.showWarning(t('WARNING: {name} APPROACHING', { name: g.boss.name }), 3200);
+    } else if (mode === 'campaign') {
+      // a fresh copy each time, so a retry starts the stage with the gear it began with
+      g.campaign = new Campaign(g, loadProfile() ?? newProfile());
     } else {
       this.nextWave();
     }
@@ -520,6 +546,35 @@ export class GameLoop {
     g.hud.showScreen('result');
   }
 
+  private stageClear(): void {
+    const g = this.g;
+    const c = g.campaign!;
+    const stage = c.profile.stage;
+    const last = c.finish();
+    g.input.releaseLock();
+    g.hud.setHudVisible(false);
+    const G = c.gear;
+    const rows =
+      `<span>${t('K.O.')}</span><span>${g.kills}</span>` +
+      `<span>${t('TIME')}</span><span>${formatTime(g.elapsed)}</span>` +
+      `<span>${t('DAMAGE TAKEN')}</span><span>${Math.round(g.player.damageTaken)}</span>` +
+      `<span>${t('ARMOR')}</span><span>Lv ${G.armor}</span>` +
+      `<span>${t('RIFLE')}</span><span>Lv ${G.rifle}</span>` +
+      `<span>${t('CANNON')}</span><span>Lv ${G.cannon}</span>` +
+      `<span>${t('SABER')}</span><span>Lv ${G.saber}</span>`;
+    if (last) {
+      g.state = 'victory';
+      g.hud.setScoreText(t('CAMPAIGN COMPLETE — {kills} K.O. in {time}', { kills: c.profile.kills, time: formatTime(c.profile.time) }));
+      g.hud.showScreen('victory');
+    } else {
+      g.state = 'stage';
+      document.getElementById('stage-title')!.textContent = t('STAGE {n} CLEARED', { n: stage + 1 });
+      document.getElementById('stage-stats')!.innerHTML = rows;
+      document.getElementById('stage-next')!.textContent = t('NEXT: STAGE {n} — {name}', { n: stage + 2, name: t(STAGES[stage + 1].name) });
+      g.hud.showScreen('stage');
+    }
+  }
+
   private gameOver(): void {
     const g = this.g;
     g.music.stop(2.5);
@@ -528,9 +583,11 @@ export class GameLoop {
     g.input.releaseLock();
     g.hud.setHudVisible(false);
     g.hud.setGameOverText(
-      g.mode === 'boss' && g.boss
+      g.boss
         ? t('{name} at {pct}% — phase {phase}', { name: g.boss.name, pct: Math.ceil((g.boss.hp / g.boss.hpMax) * 100), phase: g.boss.phase })
-        : t('Wave {wave} — {kills} enemies destroyed', { wave: g.wave, kills: g.kills }),
+        : g.campaign
+          ? t('Stage {n} — {kills} K.O.', { n: g.campaign.profile.stage + 1, kills: g.kills })
+          : t('Wave {wave} — {kills} enemies destroyed', { wave: g.wave, kills: g.kills }),
     );
     g.hud.showScreen('gameover');
   }
@@ -555,6 +612,7 @@ export class GameLoop {
     aiSystem(g, dt);
     g.boss?.update(dt);
     physicsSystem(g, dt);
+    g.campaign?.update(dt);
     combatSystem(g, dt);
 
     // player death
@@ -566,7 +624,7 @@ export class GameLoop {
       return;
     }
 
-    if (g.mode === 'boss') {
+    if (g.mode !== 'training') {
       // the theme follows the phase, and dies with the boss
       if (g.boss && !g.boss.dead && g.boss.phase !== this.musicPhase) {
         this.musicPhase = g.boss.phase;
@@ -576,7 +634,10 @@ export class GameLoop {
       // boss down: let the wreck burn for a moment, then the result screen
       if (g.boss?.dead) {
         this.endTimer += dt;
-        if (this.endTimer > 4.5) this.bossVictory();
+        if (this.endTimer > 4.5) {
+          if (g.campaign) this.stageClear();
+          else this.bossVictory();
+        }
       }
       return;
     }
@@ -732,9 +793,21 @@ export class GameLoop {
           (id === 'shield' && P.shieldUp > 0),
         meter: id === 'overload' ? P.ult / 100 : 0,
       })),
-      topLine: g.mode === 'training' ? t('WAVE {a}/{b}', { a: Math.max(1, g.wave), b: 5 }) : '',
-      subLine: g.mode === 'training' ? t('ENEMIES: {n}', { n: enemyQuery(g.world).length }) : '',
+      topLine: g.campaign ? g.campaign.hudLines().top : g.mode === 'training' ? t('WAVE {a}/{b}', { a: Math.max(1, g.wave), b: 5 }) : '',
+      subLine: g.campaign ? g.campaign.hudLines().sub : g.mode === 'training' ? t('ENEMIES: {n}', { n: enemyQuery(g.world).length }) : '',
     });
+    if (g.campaign) {
+      const goal = g.campaign.objective();
+      let arrow: { angle: number; dist: number } | null = null;
+      if (goal) {
+        const dx = goal.x - Transform.x[P.eid];
+        const dz = goal.z - Transform.z[P.eid];
+        const yaw = g.scene.camYaw;
+        // bearing relative to where the camera looks: 0 = straight ahead
+        arrow = { angle: Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw)), dist: Math.hypot(dx, dz) };
+      }
+      g.hud.setCampaign({ ko: g.kills, gear: g.campaign.gear, fury: g.campaign.fury, arrow });
+    }
     if (lockPos) {
       const s = g.scene.worldToScreen(lockPos);
       g.hud.setReticle(s.x, s.y, !s.behind, g.boss ? g.boss.label(P.lock) : '');
@@ -803,6 +876,10 @@ export class GameLoop {
           enemies: enemyQuery(g.world).length,
           enemyHp: [...enemyQuery(g.world)].map((e) => Health.hp[e]),
           boss: g.boss ? g.boss.debug() : null,
+          kills: g.kills,
+          hpMax: eid >= 0 ? Health.max[eid] : 0,
+          upgrades: { ...g.upgrades },
+          campaign: g.campaign ? g.campaign.debug() : null,
           slots: [...g.bindings.slots],
         };
       },
@@ -904,6 +981,17 @@ export class GameLoop {
       /** Fast-forward: N fixed 1/60 s steps per rendered frame. */
       speed: (n: number) => {
         this.simSpeed = Math.max(1, Math.floor(n));
+      },
+      /** Campaign helpers: wipe the save, set the stage to start from, hand out pickups, skip ahead. */
+      campaignReset: (stage = 0) => {
+        const p = newProfile();
+        p.stage = stage;
+        saveProfile(stage > 0 ? p : null);
+      },
+      give: (type: PickupType) => g.campaign?.give(type),
+      skip: (to: 'captain' | 'boss') => g.campaign?.skip(to),
+      nextStage: () => {
+        if (g.state === 'stage') this.startRun('campaign');
       },
       start: (mode: Mode, difficulty?: DifficultyId, boss?: string, suit?: string) => {
         if (difficulty) this.difficultyId = difficulty;

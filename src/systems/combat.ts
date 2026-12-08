@@ -101,12 +101,16 @@ export function destroyEntity(g: Game, eid: number): void {
 export function dealDamage(g: Game, eid: number, dmg: number, kind: DamageTypeId, pos: THREE.Vector3): number {
   if (!hasComponent(g.world, Hittable, eid)) return 0;
   const P = g.player;
-  let amount = dmg * g.difficulty.playerDamage;
+  let amount = dmg * g.difficulty.playerDamage * g.upgrades.power;
   let weak = false;
+  let grunt = false;
   if (g.boss && g.boss.owns(eid)) {
     const before = amount;
     amount = g.boss.damagePart(eid, amount, kind, pos);
     weak = amount > before * 1.01;
+  } else if (g.horde?.owns(eid)) {
+    grunt = true;
+    g.horde.damage(eid, amount, kind);
   } else {
     damageEnemy(g, eid, amount);
   }
@@ -114,7 +118,8 @@ export function dealDamage(g: Game, eid: number, dmg: number, kind: DamageTypeId
     P.damageDealt += amount;
     if (P.overload <= 0) P.ult = Math.min(100, P.ult + amount * CONST.specials.overload.gainPerDamage);
   }
-  g.fx.damageNumber(pos, amount, weak);
+  // a crowd would bury the screen in numbers
+  if (!grunt) g.fx.damageNumber(pos, amount, weak);
   return amount;
 }
 
@@ -128,6 +133,7 @@ export function damageEnemy(g: Game, eid: number, dmg: number): void {
   g.kills += 1;
   g.score += enemyStats(kind).score;
   if (g.player.lock === eid) g.player.lock = -1;
+  g.campaign?.onEnemyKilled(eid, pos);
   destroyEntity(g, eid);
 }
 
@@ -138,7 +144,7 @@ export function damageEnemy(g: Game, eid: number, dmg: number): void {
 export function damagePlayer(g: Game, dmg: number, blockable = true, ignoreIframes = false): void {
   const P = g.player;
   if (P.iframes > 0 && !ignoreIframes) return;
-  let remaining = dmg * (g.mode === 'boss' ? g.difficulty.bossDamage : 1);
+  let remaining = dmg * g.difficulty.bossDamage * g.upgrades.armor;
   if (blockable && P.shieldUp > 0) {
     remaining *= 1 - CONST.specials.shield.block;
     g.sfx.play('lock', 0.5);
@@ -340,9 +346,9 @@ export function combatSystem(g: Game, dt: number): void {
     const muzzle = playerMuzzle(g);
     spawnProjectile(g, muzzle, playerAimDir(g, muzzle), {
       speed: W.speed,
-      damage: W.damage,
+      damage: W.damage * g.upgrades.bazookaDmg,
       range: W.range,
-      splash: W.splash,
+      splash: W.splash * g.upgrades.splash,
       fromPlayer: true,
       kind: 'shell',
     });
@@ -384,24 +390,25 @@ export function combatSystem(g: Game, dt: number): void {
     const fx = Math.sin(Transform.rotY[P.eid]);
     const fz = Math.cos(Transform.rotY[P.eid]);
     const cosArc = Math.cos((S.arcDeg / 2) * (Math.PI / 180));
-    const mult = S.combo[P.saberCombo] ?? 1;
-    let landed = false;
+    const mult = (S.combo[P.saberCombo] ?? 1) * g.upgrades.saberDmg;
+    const reach = S.range * g.upgrades.saberRange;
+    let landed = 0;
     for (const eid of hittables(g)) {
       const dx = Transform.x[eid] - px;
       const dz = Transform.z[eid] - pz;
       const d = Math.hypot(dx, dz);
       const rad = Hittable.radius[eid];
-      if (d - rad > S.range) continue;
+      if (d - rad > reach) continue;
       if (Math.abs(Transform.y[eid] + Hittable.yOff[eid] - py) > 5 + rad) continue;
       if (d > rad && (dx / d) * fx + (dz / d) * fz < cosArc) continue;
       const pos = aimPoint(eid);
       // clamp the spark to arm's reach on big targets
-      if (d > S.range) pos.set(px + (dx / d) * S.range, py + 1, pz + (dz / d) * S.range);
-      spawnHitSpark(g, pos);
+      if (d > reach) pos.set(px + (dx / d) * reach, py + 1, pz + (dz / d) * reach);
+      if (landed < 4) spawnHitSpark(g, pos);
       dealDamage(g, eid, S.damage * mult, DamageType.Saber, pos);
-      landed = true;
+      landed += 1;
     }
-    if (landed) {
+    if (landed > 0) {
       g.fx.hitStop(P.saberCombo === 2 ? 4 : 2);
       g.fx.shake(P.saberCombo === 2 ? 0.3 : 0.14);
       g.sfx.play('hit', 0.8);

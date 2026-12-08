@@ -1297,3 +1297,213 @@ body.touch #overheat-overlay { font-size: 18px; padding-bottom: 26vh; }
     max-width: 62vw;
   }
 }
+
+/* ---------- campaign ---------- */
+.launch-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.big-btn.campaign {
+  border-color: #d9a24f;
+  color: #ffe9c4;
+  background: rgba(160, 100, 30, 0.25);
+}
+
+.big-btn.campaign:hover {
+  background: rgba(230, 150, 60, 0.4);
+  box-shadow: 0 0 18px rgba(255, 180, 80, 0.55);
+}
+
+#campaign-panel {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  text-align: right;
+  pointer-events: none;
+}
+
+#ko-count {
+  font-size: 15px;
+  letter-spacing: 3px;
+  color: #ffd98a;
+  text-shadow: 0 0 8px rgba(255, 170, 60, 0.6);
+}
+
+#ko-num {
+  display: inline-block;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  transform-origin: right bottom;
+}
+
+#ko-num.pop {
+  animation: ko-pop 0.22s ease-out;
+}
+
+@keyframes ko-pop {
+  from {
+    transform: scale(1.35);
+    color: #fff;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+#gear-text {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+
+.g-armor { color: #8cc8ff; }
+.g-rifle { color: #ffe07a; }
+.g-cannon { color: #ffa466; }
+.g-saber { color: #ff8ade; }
+.g-repair { color: #7dffa6; }
+.g-energy { color: #c9a8ff; }
+.g-fury { color: #ff6b6b; }
+
+#pickup-feed {
+  margin-top: 8px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+.feed-line {
+  animation: feed-in 2.6s ease-out forwards;
+}
+
+@keyframes feed-in {
+  0% { opacity: 0; transform: translateX(14px); }
+  8% { opacity: 1; transform: none; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+#objective {
+  margin-top: 5px;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #ffb39a;
+}
+
+#objective-arrow {
+  display: inline-block;
+  margin-right: 7px;
+  font-size: 15px;
+}
+
+#stage-stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 26px;
+  font-size: 14px;
+  letter-spacing: 2px;
+  text-align: left;
+}
+
+#btn-stage-next {
+  letter-spacing: 3px;
+}
+
+body.touch #campaign-panel {
+  top: 54px;
+  right: 10px;
+}
+
+body.touch #ko-num {
+  font-size: 26px;
+}
+
+body.touch #ko-count {
+  font-size: 11px;
+}
+
+body.touch #gear-text {
+  font-size: 9px;
+  gap: 6px;
+}
+
+body.touch #pickup-feed {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  #stage-stats {
+    font-size: 12px;
+    gap: 4px 16px;
+  }
+
+  #btn-stage-next {
+    font-size: 13px;
+    letter-spacing: 2px;
+    padding: 12px 18px;
+  }
+}
+
+/* phones: the stage line and the campaign readouts thread between the controls */
+body.touch #wave-text {
+  font-size: 13px;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+body.touch #enemy-text {
+  font-size: 10px;
+}
+
+body.touch #objective {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+/* a warning takes the same strip of screen: it wins while it is up */
+body.touch #hud:has(#warning-text:not(.hidden)) #hud-topcenter {
+  visibility: hidden;
+}
+
+@media (orientation: landscape) {
+  body.touch #hud-topcenter {
+    top: 64px;
+  }
+
+  body.touch #enemy-text,
+  body.touch #objective {
+    display: inline-block;
+    margin: 2px 6px 0;
+  }
+}
+
+@media (orientation: portrait) {
+  body.touch #hud-topcenter {
+    top: 192px;
+  }
+
+  body.touch #campaign-panel {
+    top: 70px;
+  }
+
+  body.touch #gear-text {
+    position: absolute;
+    right: 0;
+    top: 180px;
+    white-space: nowrap;
+  }
+
+  body.touch #pickup-feed {
+    position: absolute;
+    right: 0;
+    top: 196px;
+    margin: 0;
+    white-space: nowrap;
+  }
+}
